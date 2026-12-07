@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -33,10 +33,14 @@ def _removal_effect(flaggable, obj):
 
 @contributor_required
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def flag_content(request, kind, pk):
     """US21: a signed-in contributor flags someone else's content, once."""
     flaggable = get_type(kind)
-    obj = get_object_or_404(flaggable.public_queryset(), pk=pk)
+    items = flaggable.public_queryset()
+    if request.method == "POST":
+        items = items.select_for_update(of=("self",))
+    obj = get_object_or_404(items, pk=pk)
     info = flaggable.describe(obj)
     if info["author_id"] == request.user.pk:
         messages.info(request, "You can't flag your own content.")
@@ -48,24 +52,29 @@ def flag_content(request, kind, pk):
         return redirect(_back_to(info))
     form = FlagForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        try:
-            with transaction.atomic():
-                ContentFlag.objects.create(
-                    content_type=services.content_type_for(flaggable),
-                    object_id=obj.pk,
-                    flagged_by=request.user,
-                    reason=form.cleaned_data["reason"],
-                    note=form.cleaned_data["note"],
-                )
-        except IntegrityError:
-            messages.info(
-                request, "You already flagged this. An administrator will review it."
+        with transaction.atomic():
+            # Serialize the visibility check and decision with other flags and moderation.
+            obj = get_object_or_404(
+                flaggable.public_queryset().select_for_update(), pk=pk
             )
-        else:
-            # Community auto-hide: enough separate flags hide the item until an admin decides.
-            services.auto_hide_if_widely_flagged(flaggable, obj)
+            _, created = ContentFlag.objects.get_or_create(
+                content_type=services.content_type_for(flaggable),
+                object_id=obj.pk,
+                flagged_by=request.user,
+                defaults={
+                    "reason": form.cleaned_data["reason"],
+                    "note": form.cleaned_data["note"],
+                },
+            )
+            if created:
+                services.auto_hide_if_widely_flagged(flaggable, obj)
+        if created:
             messages.success(
                 request, "Thanks for flagging this. An administrator will review it."
+            )
+        else:
+            messages.info(
+                request, "You already flagged this. An administrator will review it."
             )
         return redirect(_back_to(info))
     return render(

@@ -1,8 +1,20 @@
 # Project progress
 
-Last updated: **November 23, 2026**.
+Last updated: **December 8, 2026**.
 
 This document records implementation progress, remaining work, and development history for Connect NYC. GitHub and ZenHub remain the sources for requirements, assignments, and workflow status. Update this record as work progresses; preserve the dated archive below.
+
+## E01 extension — Explore nearby places
+
+Implemented locally on `boqing-nearby-poi`, based on develop `c5d6457`. A selected hotspot links to a nearby-places section with cafes, libraries, bookstores, galleries and museums, category/radius controls, a distance-sorted list, map selection, source links and directions. The hotspot's coordinates are the search origin; browser geolocation is not requested. Gallery and museum venues are covered; current exhibition schedules are outside this increment.
+
+An independent `places` table holds 4,082 OpenStreetMap objects from a documented December 7 snapshot. The public API reads MySQL; no runtime request to public Overpass is needed. Initial container startup seeds an empty catalog, while restarts preserve existing data. [Behavior and maintenance](NEARBY-PLACES.md) · [Data provenance](../data/places/README.md).
+
+Local implementation and validation do not change earlier Story estimates or issue closure. Next: review and release this branch through the team's normal PR/CI process, then verify the imported catalog and user journey on integration and production. No GitHub or ZenHub status was changed for this extension.
+
+## Current testing-party handoff — November 23, 2026
+
+[Release #114](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/114) shipped the fixes for #94, #98, #100 and #107 from #110. [PR #111](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/111) covers 13 more testing reports, including two duplicates, and the lowest-rating sort requested in #105. [PR #112](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/112) covers #95 and #104. Integration verification is the acceptance step for these two PRs. Production HTTPS (#97) is a separate deployment handoff.
 
 ## Final-presentation features — November 23, 2026
 
@@ -55,7 +67,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 
 | Epic | Implementation status | Remaining scope |
 | --- | --- | --- |
-| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope merged; Epic closed. PR #85 adds map clustering to main. | Merge the manifest-aware asset-test repair, then verify CI and deployment of clustering. |
+| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope remains closed. The requested Explore nearby POI extension is implemented locally on `boqing-nearby-poi`; see the current handoff above. | Review/CI and deployed acceptance of the new POI extension; preserve existing discovery/profile regressions. |
 | [E02 — Account Registration & Access](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/2) | Accepted and closed in Week 6; production confirmed by Boqing on October 26 | Preserve account and permission regressions. |
 | [E03 — Rate & Review Hotspots](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/3) | Accepted and closed in Week 6, including helpful votes | Preserve rating/review ownership and moderation behavior. |
 | [E04 — Maintain Official Hotspot Data](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/4) | PR #54 merged; accepted and closed in Week 6 | Scheduled refresh and restoration remain outside the current increment. |
@@ -74,7 +86,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 | --- | --- | --- |
 | [US01 / #8 — Interactive map](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/8) | Boqing | Implemented. Official markers, matching preview/profile links, distinct selection for shared coordinates, and clustering promoted in PR #85. Map choices now include room or street descriptions and use a record ID for identical locations (#98). |
 | [US02 / #9 — Location search](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/9) | Jiahao | Merged in PR #48. Free-text `q` search matches each word across name, provider, address/description, neighborhood, borough and ZIP (#94). Matching markers only, "X of Y hotspots match" count, and a separate no-match message. |
-| [US03 / #10 — Borough/neighborhood filters](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/10) | Jiahao | Merged in PR #48. `borough` and `neighborhood` (2010 NTA name, grouped by borough) filters; each can be selected, changed, or removed with its chip or "Clear all". |
+| [US03 / #10 — Borough/neighborhood filters](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/10) | Jiahao | Merged in PR #48. `borough` and `neighborhood` (2010 NTA name, grouped by borough) filters; each can be selected, changed, or removed with its chip or "Clear all". The selected borough scopes the neighborhood choices on the map. The map and API clear a known neighborhood from a different borough (#89, #93, #102). |
 | [US04 / #11 — Provider filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/11) | Jiahao | Merged in PR #48. `provider` filter using the same select/change/remove behavior. |
 | [US05 / #12 — Hotspot-type filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/12) | Jiahao | Merged in PR #48 against the official `type` field (`access_type`: Free, Limited Free, Partner Site), labelled "Access type". Team to confirm whether a grouped `location_type` filter is also wanted. |
 | [US31 / #41 — Profile and existing reviews](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/41) | Boqing | Implemented. Public official profile, hotspot-specific reviews, average/no-rating state, and explicit demo labels. |
@@ -87,8 +99,8 @@ Owner: Jiahao (Week 6). All five stories are implemented and merged through PR #
 
 | Story | Status and remaining work |
 | --- | --- |
-| [US06 / #16 — Sign up](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/16) | Accepted and closed. Merged in PR #52. `/accounts/signup/` asks for username, email and password. Clear errors for invalid input, weak passwords, and usernames/emails that already exist (case-insensitive). New accounts join `Contributors` and are signed in. |
-| [US07 / #17 — Log in](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/17) | Accepted and closed. Merged in PR #52. `/accounts/login/` with a single generic error for wrong username, wrong password or inactive account. Header shows "Signed in as …" and a success message. |
+| [US06 / #16 — Sign up](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/16) | Accepted and closed. Merged in PR #52. Sign-up validates the username, email and password, gives specific duplicate-field errors, and signs new contributors in immediately. The team reviewed the resulting account-existence disclosure and closed [#96](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/96) as not planned on November 23. |
+| [US07 / #17 — Log in](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/17) | Accepted and closed. Merged in PR #52. Incorrect credentials receive a generic message. QA follow-up [#95](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/95) adds a two-minute cooldown on the fifth consecutive failure, shared by public and admin login. Local verification complete. Integration acceptance pending. |
 | [US08 / #18 — Log out](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/18) | Accepted and closed. Merged in PR #52. Header Log out button (POST) ends the session, returns to the map with a message, and contribution views redirect to login afterwards. |
 | [US09 / #19 — Sign-in for contributions](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/19) | Accepted and closed. Merged in PR #52 for the E02 side. Public pages stay anonymous. Profiles show a "Rate this hotspot" prompt that sends visitors to log in or sign up and returns them to `#contribute`. `contributor_required` gives any contribution view the same login-and-return behavior. PR #53 integrates the E03 form entry point; registration and return to the hotspot were checked locally on October 26. Report/flag actions belong to E05. |
 | [US10 / #20 — Administrator access](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/20) | Accepted and closed. Merged in PR #52. Visitor/contributor/administrator roles (superuser or `Administrators` group). `/manage/` and the Admin header link are administrator-only; contributors get 403 even by direct URL and cannot use Django admin. `set_administrator` command grants or revokes the role. E04/E05 tools should use `administrator_required`. |
@@ -101,7 +113,7 @@ Owner: Jiahao (Week 6). All five stories are implemented and merged through PR #
 | [US12 / #22 — Average rating](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/22) | Read-side implemented; Jiahao retains ownership. Owner acceptance test merged in PR #48 and rechecked with E03: 1 and 3 → 2.0; add 5 → 3.0; edit 1 to 4 → 4.0; delete 5 → 3.5; unrated hotspot shows "No ratings yet" and a null API average. Contribution UI is implemented in PR #53. |
 | [US13 / #23 — Edit own rating/review](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/23) | Accepted and closed. Implemented (code + automated tests). Edit link only on the author's own entries; `/reviews/<id>/edit/` returns 404 for other users and for demo reviews. Averages update from the saved rating. |
 | [US14 / #24 — Delete own rating/review](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/24) | Accepted and closed. Implemented (code + automated tests). Delete link only on own entries; a confirmation page precedes a POST-only delete; other users get 404; averages update. |
-| [US15 / #25 — Helpful-review upvotes](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/25) | The accepted story delivered helpful upvotes. PR #113 adds a “Not helpful” option for written reviews. A contributor can switch or remove their vote. Authors cannot vote on their own reviews. Neither direction changes the star average. |
+| [US15 / #25 — Helpful-review upvotes](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/25) | The accepted story delivered helpful upvotes. PR #113 adds a “Not helpful” option for written reviews. A contributor can switch or remove their vote. Authors cannot vote on their own reviews. Neither direction changes the star average. After an expired session, sign-in returns the voter to the hotspot reviews so they can retry (#108). |
 
 ### E04 — Official data
 
@@ -117,16 +129,17 @@ Owner: Jiahao (Week 6). All five stories are implemented and merged through PR #
 | --- | --- | --- |
 | E05 | [US19 / #29 — Review content and flags](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/29) | Story closed; implemented in PR #60 and promoted to main through #67. `/manage/moderation/` (administrators only; contributors get 403) opens on **Held for review** (automated holds and community auto-hides, with Approve/Remove and bulk actions) and also has flagged content (type, link to the original, flag count, reasons, notes), recent ratings and reviews (newest 50 per page, including rating-only entries, with open-flag counts), and the moderation log. Linked from `/manage/`. |
 | E05 | [US20 / #30 — Remove violations](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/30) | Story closed; implemented in PR #60 and promoted to main through #67. Removal requires a confirmation page and a moderation reason (proposed list in `moderation.models.Reason`; team to confirm). The review is deleted, so it leaves public pages and the average recalculates; a `ModerationRecord` keeps a text snapshot, reason, note, flag count and administrator. Administrators cannot edit text. "Dismiss flags" closes flags without changing content and is logged. |
-| E05 | [US21 / #31 — Flag inappropriate content](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/31) | Story closed; implemented in PR #60 and promoted to main through #67 for hotspot reviews. Signed-in contributors see a Flag link on other users' published written reviews and star-only ratings (#100) and choose a reason ("Something else" requires details). One flag per user per item, enforced by a database constraint; authors cannot flag their own reviews; visitors are sent to log in. Flags close automatically if the author deletes the review. E08 forum content uses the same flow once registered. |
+| E05 | [US21 / #31 — Flag inappropriate content](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/31) | Story closed; implemented in PR #60 and promoted to main through #67 for hotspot reviews. Signed-in contributors see a Flag link on other users' published written reviews and star-only ratings (#100) and choose a reason ("Something else" requires details). One flag per user per item, enforced by a database constraint; authors cannot flag their own reviews; visitors are sent to log in. Flags close automatically if the author deletes the review. E08 forum content uses the same flow once registered. All flags reach moderation. Automatic hiding counts distinct reporters whose accounts were at least 24 hours old when they flagged (#106). |
 | E06 | [US22 / #32 — Report Working/Unavailable](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/32) | Story closed (3 points). Working/Unavailable reporting and #68 safe login-return fix are merged into main. Production controls are visible; deployed submission acceptance remains to be completed. |
 | E06 | [US23 / #33 — Reliability and report recency](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/33) | Story closed (5 points). Reliability and report recency are merged into main; the three-reporter threshold and 30-day reporting window are retained. |
-| E06 | [US24 / #34 — Sort by rating/reliability](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/34) | Story closed (3 points). Rating and reliability sorting shipped in the original story. PR #113 adds distance sorting to the map and API. Browser geolocation requires a secure context or localhost. |
-| E07 | [US25 / #35 — Follow/unfollow](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/35) | Accepted in production on November 2 and closed. Follow/unfollow updates only the relationship, preserves the hotspot/reviews, and safely returns visitors after login. |
+| E06 | [US24 / #34 — Sort by rating/reliability](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/34) | Story closed (3 points). Rating and reliability sorting shipped in the original story. PR #113 adds distance sorting to the map and API. Browser geolocation requires a secure context or localhost. PR #111 adds lowest-rating order and places unrated hotspots last (#105). |
+| E07 | [US25 / #35 — Follow/unfollow](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/35) | Accepted in production on November 2 and closed. Follow/unfollow updates only the relationship, preserves the hotspot/reviews, and safely returns visitors after login. Visitors see a login-to-follow link on the profile (#90). |
 | E07 | [US26 / #36 — My followed hotspots](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/36) | Accepted in production on November 2 and closed. Verified the personal list, correct profile link and helpful empty state after unfollowing. |
 | E07 | [US27 / #37 — Notifications](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/37) | Merged into develop through PR #77; production promotion is PR #78, pending the reviewed concurrency fix. In-app Inbox at `/inbox/` with header unread count, All/Unread filters, "Mark all as read" and per-type opt-outs at `/inbox/preferences/`. Followers get one unread summary per hotspot for new ratings/reviews (counted once, when public) and for availability reports; a "may be down" alert when 3 people report Unavailable within 24 hours or reliability falls below 50%, and a "working again" notice at 70%; linked discussions; and hotspot retirement. Authors and flaggers get moderation notices (held, hidden by flags, approved, removed with reason; flag outcome). Opening marks read and goes to the content, or back to the Inbox if it is gone. Rules in [E07-NOTIFICATIONS.md](E07-NOTIFICATIONS.md) await team agreement; not estimated. |
-| E08 | [US28 / #38 — Browse/create discussion topics](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/38) | Review/QA; merged into main through PR #64, with integrated CI passing 223 tests. Production write acceptance remains open. Public discussion listing and detail; signed-in contributors create questions or discussion topics, optionally linked to an active hotspot. |
-| E08 | [US29 / #39 — Comments and replies](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/39) | Review/QA; merged into main through PR #64, with integrated CI passing 223 tests. Production write acceptance remains open. Contributors add comments and threaded replies; public visitors can read them. |
+| E08 | [US28 / #38 — Browse/create discussion topics](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/38) | Review/QA; merged into main through PR #64, with integrated CI passing 223 tests. Production write acceptance remains open. Public discussion listing and detail; signed-in contributors create questions or discussion topics, optionally linked to an active hotspot. Authors can search active records by name, location or ID, page through matches and keep their draft (#91, #101). Topics retain a retired hotspot's name without linking to its withdrawn profile (#109). |
+| E08 | [US29 / #39 — Comments and replies](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/39) | Review/QA; merged into main through PR #64, with integrated CI passing 223 tests. Production write acceptance remains open. Contributors add comments and threaded replies; public visitors can read them. Invalid comments and replies keep the draft, its parent and an inline error (#88). |
 | E08 | [US30 / #40 — Forum upvotes](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/40) | Review/QA; merged into main through PR #64, with integrated CI passing 223 tests. Production write acceptance remains open. One toggleable helpful upvote per user on posts/comments; no self-votes or downvotes. Separate from E03 review votes and star ratings. |
+| E08 | US28/US29 follow-up [#104 — Manage your own forum content](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/104) | Authors can edit their discussion text and comments, or confirm deletion. Existing replies survive. Edits still go through E05 moderation. Verified locally. Integration acceptance pending. |
 
 ## Support and planning
 
@@ -149,6 +162,30 @@ Closed test issue #44 is excluded from product completion progress.
 5. Preserve E03 hotspot-review, E08 discussion and E05 shared-moderation boundaries when planning forum reporting integration.
 
 ## Development archive
+
+### November 23, 2026 — Combined testing-party verification for PRs #111 and #112
+
+The combined changes passed all 380 Django tests on MySQL 8.4 with production static-file settings. Coverage was 99% under the repository's CI configuration. Black, Flake8, Django checks and the migration consistency check passed. Upgrading a database that already had the user-settings migration preserved its existing dark-theme preference and applied the login cooldown migration. The 17 focused tests covered the login cooldown, forum author controls and HTTPS configuration.
+
+[PR #111](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/111) tracks eleven distinct reports plus duplicate borough-filter reports #93 and #102. [PR #112](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/112) tracks #95 and #104. The target is `develop` and its integration instance. The individual reports record integration acceptance. The production HTTPS handoff remains with the deployment teammate in [#97](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/97#issuecomment-7114608485). The team retained the US06 signup behavior in #96 and deferred the remaining requests in #105.
+
+### November 23, 2026 — Testing fixes integrated with the final-presentation features
+
+PR #111 preserves the location and rating sort options, the guest vote return path, and the two-way review votes from #113. The review-reply regression now checks that a new account's flag enters the queue and that three eligible reporters trigger automatic hiding. All 363 Django tests passed on MySQL 8.4 with manifest static files. Black, Flake8 and the migration consistency check passed.
+
+### November 23, 2026 — Second testing-party bug-fix batch
+
+| Area | Reports | Verified behavior |
+| --- | --- | --- |
+| Hotspot profiles and forum links | #90, #108, #109 | Visitors can sign in from Follow and return to the same profile. An expired Helpful vote returns to the reviews section for an explicit retry. Retired hotspot names remain readable on both forum pages and have no profile link. |
+| Discovery and navigation | #89, #93, #102, #103 | Neighborhood choices follow the borough. Old links carrying a neighborhood from another borough recover on the map and API. Explore map and About the data remain visible on a phone. |
+| Forum contributions | #88, #91, #101 | Search active hotspots by name, location, borough or record number. Matches are paginated and distinguish rooms and records. The post draft survives each search. An invalid comment or reply retains its text, reply target and inline error. |
+| Moderation | #92, #99, #106 | Common prose, declared SSIDs and official library links pass validation. External domains are checked regardless of case. Every flag reaches moderators. Automatic hiding requires three reporters who each met the 24-hour account-age threshold at submission. |
+| Sorting | #105, partial | Lowest rating appears alongside highest rating and reliability. Hotspots without ratings appear last in both rating orders. |
+
+The two focused tests for #90 and #109 failed on the preceding code and passed after the fixes. All 310 Django tests passed on isolated MySQL 8.4 with manifest static files. Black, Flake8, Django system checks and the migration consistency check passed. At a 375-pixel Chrome viewport both navigation links and the guest Follow action were visible and clickable. Chrome also showed the retired hotspot as plain text on the discussion list and detail page.
+
+At the time of this second batch, five reports still needed follow-up. #95 needs login throttling shared across workers. #96 requires reconciling registration privacy with immediate sign-in and the existing duplicate-account feedback. #97 requires HTTPS provisioning on AWS. #104 needs a decision about retaining other people's replies when a forum author deletes their content. For #105, the address prefill report needs the screen and steps. The existing review story allows one editable review per author per hotspot.
 
 ### November 23, 2026 — Final-presentation features (replies and votes, settings and dark mode, profiles, Near me)
 
@@ -333,6 +370,15 @@ Closed test issue #44 is excluded from product completion progress.
 - Updated the Wiki and milestone to the required eight-part presentation sequence, preserving the original E05 goal and recording E06/E07/E08/CI as additional work. Kept the original forecast unrecorded and distinguished 11 closed points from 6/8 closed milestone Stories.
 - Created the cumulative retrospective report with separate Week 4–7 tabs, preserving earlier published retrospective matrices. Added implementation/acceptance notes to open E07/E08 Stories and moved implemented E08 Stories to Review/QA without closing or estimating them.
 
+### November 23, 2026 — Login cooldown, forum authorship and HTTPS
+
+- **#95.** The public and admin login forms share an expiring MySQL counter for each username. A fifth failure returns HTTP 429 with a 120-second retry deadline. Attempts during the cooldown leave the deadline unchanged. A successful sign-in clears the counter, and partial counts expire after 24 hours without a failure. Chrome showed 120 seconds initially, 60 seconds halfway through and an enabled button at expiry. Refreshing the login page preserved the countdown.
+- **#104.** The author can edit or delete a discussion or comment. Removing a discussion preserves the replies in a closed thread and withdraws flags on the removed text. Removing a comment moves its direct replies to its parent. A moderator must review the current version of edited, held content before publishing it.
+- **#96.** The team retained US06's explicit duplicate-field feedback and immediate sign-in, accepted the account-existence disclosure and closed the report as not planned.
+- **#97.** The application can enforce HTTPS, set Secure cookies and send HSTS behind a trusted TLS endpoint. The integration HTTPS probe timed out and the local AWS session had expired. Verify the integration and production listeners and certificates, enable the settings on a working TLS endpoint, then check the live redirects, cookies and HSTS after the team's deployment handoff.
+
+All 318 Django tests passed on MySQL 8.4 with manifest-based static assets. Coverage reported 99%. The suite includes concurrent updates to the login counter, review of edited comments, preservation of replies, and redirects and cookies under the HTTPS configuration. Black, Flake8, Django system checks, and the migration consistency check passed. Both new migrations applied to a local database with existing data.
+
 ### November 23, 2026 — PR #113 review
 
 Three regression tests failed on Lin's original revision and passed after the review corrections. Public badges now count eligible written reviews at active hotspots. The author's delete confirmation explains that replies are also removed and counts only replies the author may see. Opening a reply notification returns to the Inbox if its parent review became a star-only rating. Settings writes are atomic, and votes and replies use the current review under a database lock. After a session expires, signing back in returns a contributor to the hotspot to retry.
@@ -340,3 +386,20 @@ Three regression tests failed on Lin's original revision and passed after the re
 The distance query carries rounded coordinates in the results URL, which can appear in browser history and server access logs. Verify browser location on an HTTPS deployment before using it in the live presentation.
 
 The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_DEBUG=0` and manifest static files. Coverage reported 98% for the repository's configured measurement. Black, Flake8, the Django system check and the migration consistency check passed.
+
+
+### December 8, 2026 — Explore nearby places (E01 extension)
+
+- Added the independent `places` model, migration, idempotent snapshot importer and public `/api/hotspots/<id>/places/` endpoint. Queries combine indexed geographic bounds with exact distance filtering, validate categories and the 500/1000/2000 m radii, and cap results at the nearest 100.
+- Imported 4,082 real OpenStreetMap objects acquired on December 7, with query, checksum, attribution and coverage documentation. First startup seeds an empty catalog; `--if-empty` preserves it on restart. No per-user Overpass requests or new paid service are required.
+- Added Explore nearby to map previews and hotspot profiles. The English UI includes category/radius controls, linked map markers and cards, source dates, optional venue information, source/website links and walking-directions links from the hotspot. It distinguishes venue proximity, Wi-Fi coverage, listed hours and scheduled exhibitions.
+- All **401 Django tests passed on MySQL 8.4** with `DJANGO_DEBUG=0`, including 21 new POI tests. Black, Flake8, JavaScript syntax, Django system checks, migration consistency and whitespace checks passed. The real snapshot imported successfully, and initialization correctly skipped an existing catalog. A deliberate refresh aligned stored acquisition times with the final snapshot metadata.
+- An isolated DOM harness checked lazy loading, category/radius queries, stale-response suppression, selection, external-text/URL safety, tile-failure fallback, retry and empty states. Chrome verified map-preview navigation to the selected hotspot, category/radius changes, card-to-marker and marker-to-card selection, and a 390 px mobile layout. Bryant Park returned 73 places within 500 m, including 3 bookstores and 3 library records; 1 km included 6 bookstores and 10 gallery/museum venues.
+- Local demo: `http://localhost:8010/hotspots/1344/#explore-nearby`, isolated Compose project `connectnyc-poi`. Branch `boqing-nearby-poi` contains the implementation; PR/CI, integration/production deployment and workflow updates remain separate release steps.
+
+
+### December 8, 2026 — Larger nearby-place search radii
+
+- Added 5 km and 10 km choices alongside 500 m, 1 km and 2 km. Updated API validation, empty-result map zoom defaults, UI and setup documentation. The nearest-100 cap and full matching count remain visible for broad searches.
+- All 22 POI tests passed on isolated MySQL, including a new regression for the exact 5 km and 10 km boundaries with category filtering. Black, Flake8, JavaScript syntax and whitespace checks passed. The local demo was rebuilt; the profile renders both new options and live API checks returned 1,763 matches at 5 km and 2,949 at 10 km around Bryant Park, each showing the nearest 100.
+- Stored in local branch `boqing-nearby-poi`. No additional service concepts were implemented, and no production or GitHub/ZenHub workflow state changed.
