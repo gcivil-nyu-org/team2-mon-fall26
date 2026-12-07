@@ -396,3 +396,10 @@ The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_
 - All **401 Django tests passed on MySQL 8.4** with `DJANGO_DEBUG=0`, including 21 new POI tests. Black, Flake8, JavaScript syntax, Django system checks, migration consistency and whitespace checks passed. The real snapshot imported successfully, and initialization correctly skipped an existing catalog. A deliberate refresh aligned stored acquisition times with the final snapshot metadata.
 - An isolated DOM harness checked lazy loading, category/radius queries, stale-response suppression, selection, external-text/URL safety, tile-failure fallback, retry and empty states. Chrome verified map-preview navigation to the selected hotspot, category/radius changes, card-to-marker and marker-to-card selection, and a 390 px mobile layout. Bryant Park returned 73 places within 500 m, including 3 bookstores and 3 library records; 1 km included 6 bookstores and 10 gallery/museum venues.
 - Local demo: `http://localhost:8010/hotspots/1344/#explore-nearby`, isolated Compose project `connectnyc-poi`. Branch `boqing-nearby-poi` contains the implementation; PR/CI, integration/production deployment and workflow updates remain separate release steps.
+
+
+### December 8, 2026 — Larger nearby-place search radii
+
+- Added 5 km and 10 km choices alongside 500 m, 1 km and 2 km. Updated API validation, empty-result map zoom defaults, UI and setup documentation. The nearest-100 cap and full matching count remain visible for broad searches.
+- All 22 POI tests passed on isolated MySQL, including a new regression for the exact 5 km and 10 km boundaries with category filtering. Black, Flake8, JavaScript syntax and whitespace checks passed. The local demo was rebuilt; the profile renders both new options and live API checks returned 1,763 matches at 5 km and 2,949 at 10 km around Bryant Park, each showing the nearest 100.
+- Stored in local branch `boqing-nearby-poi`. No additional service concepts were implemented, and no production or GitHub/ZenHub workflow state changed.

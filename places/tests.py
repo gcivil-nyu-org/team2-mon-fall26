@@ -121,6 +121,27 @@ class NearbyPlacesTests(TestCase):
         self.assertTrue(data["has_data"])
         self.assertEqual(data["total_count"], 0)
 
+    def test_extended_radii_keep_exact_boundaries_and_category_filter(self):
+        for index, meters in enumerate((4999, 5001, 9999, 10001), start=1):
+            make_place(
+                index,
+                category="libraries",
+                latitude=float(self.hotspot.latitude)
+                + degrees(meters / (EARTH_RADIUS_MILES * METERS_PER_MILE)),
+                longitude=float(self.hotspot.longitude),
+            )
+        make_place(5, category="cafes")
+        for radius, expected in (
+            ("5000", ["node/1"]),
+            ("10000", ["node/1", "node/2", "node/3"]),
+        ):
+            with self.subTest(radius=radius):
+                response = self.nearby(category="libraries", radius=radius)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertEqual(data["radius_m"], int(radius))
+                self.assertEqual([place["id"] for place in data["places"]], expected)
+
     def test_invalid_queries_and_non_get_are_rejected(self):
         for query in (
             {"radius": "-500"},
@@ -128,6 +149,7 @@ class NearbyPlacesTests(TestCase):
             {"radius": "500.0"},
             {"radius": ""},
             {"radius": "NaN"},
+            {"radius": "10001"},
             {"category": "cafe"},
             {"category": ""},
         ):

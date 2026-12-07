@@ -5,7 +5,7 @@ This E01 extension helps a visitor decide what to do near a selected Wi-Fi hotsp
 ## User journey
 
 1. Select a hotspot on the main map and choose **Explore nearby**, or open its profile and expand the nearby-places section.
-2. Choose All, Cafes, Libraries, Bookstores, or Arts & galleries, and a radius of 500 m, 1 km, or 2 km.
+2. Choose All, Cafes, Libraries, Bookstores, or Arts & galleries, and a radius of 500 m, 1 km, 2 km, 5 km, or 10 km.
 3. Compare the nearest matching places in the list and on the map. Selecting a card highlights its marker; the hotspot remains the search origin.
 4. Open a venue's website when available, inspect its OpenStreetMap entry, or open directions from the hotspot to the venue.
 
@@ -30,7 +30,7 @@ The snapshot's query, acquisition details, coverage and license are recorded in 
 
 ## API and interface behavior
 
-`GET /api/hotspots/<id>/places/?category=all&radius=500` queries the local database. Supported categories are `all`, `cafes`, `libraries`, `bookstores` and `arts`; supported radii are `500`, `1000`, and `2000` meters. Invalid filters return 400; missing or retired hotspots return 404. The response returns at most 100 nearest matching places and includes the full matching count.
+`GET /api/hotspots/<id>/places/?category=all&radius=500` queries the local database. Supported categories are `all`, `cafes`, `libraries`, `bookstores` and `arts`; supported radii are `500`, `1000`, `2000`, `5000`, and `10000` meters. Invalid filters return 400; missing or retired hotspots return 404. The response returns at most 100 nearest matching places and includes the full matching count.
 
 A coordinate bounding box narrows the database query before exact great-circle distance filtering. There is no paid map API, new external Python dependency, or change to hotspot rating/reliability calculations. The frontend uses the existing Leaflet map library and tile configuration.
 

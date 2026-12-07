@@ -95,7 +95,7 @@
     hotspotMarker = L.marker(origin, { icon, title: `Wi-Fi hotspot: ${hotspot.name}`, alt: `Wi-Fi hotspot: ${hotspot.name}`, zIndexOffset: 1000 })
       .bindPopup(element("strong", "nearby-popup-title", `Wi-Fi hotspot: ${hotspot.name}`))
       .addTo(map);
-    map.setView(origin, { 500: 16, 1000: 15, 2000: 14 }[radius.value]);
+    map.setView(origin, { 500: 16, 1000: 15, 2000: 14, 5000: 13, 10000: 12 }[radius.value]);
     map.invalidateSize();
   }
 

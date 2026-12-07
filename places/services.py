@@ -9,7 +9,7 @@ from hotspots.sorting import EARTH_RADIUS_MILES, distance_miles
 from .models import PointOfInterest
 
 METERS_PER_MILE = 1609.344
-RADII = (500, 1000, 2000)
+RADII = (500, 1000, 2000, 5000, 10000)
 RESULT_LIMIT = 100
 
 

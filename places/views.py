@@ -17,6 +17,7 @@ def nearby(request, pk):
         return JsonResponse({"error": "Choose a supported place category."}, status=400)
     if radius not in {str(value) for value in RADII}:
         return JsonResponse(
-            {"error": "Radius must be 500, 1000 or 2000 meters."}, status=400
+            {"error": f"Radius must be one of {', '.join(map(str, RADII))} meters."},
+            status=400,
         )
     return JsonResponse(nearby_places(hotspot, category, int(radius)))
