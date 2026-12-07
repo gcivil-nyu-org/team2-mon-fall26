@@ -11,7 +11,9 @@ export function readConfig(env = process.env) {
     deepseekUrl: env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
     djangoUrl: env.DJANGO_API_URL || 'http://web:8000',
     djangoHost: env.DJANGO_API_HOST || 'localhost',
+    djangoBehindHttpsProxy: env.DJANGO_BEHIND_HTTPS_PROXY === '1',
     port: Number(env.PORT || 8090),
+    bindHost: env.AGENT_BIND_HOST || '127.0.0.1',
   };
   const provider = new URL(config.deepseekUrl);
   if (provider.origin !== 'https://api.deepseek.com' || !['/', '/v1', '/v1/'].includes(provider.pathname) || provider.search || provider.username || provider.password) throw new Error('DEEPSEEK_BASE_URL must use the official DeepSeek API.');
@@ -19,6 +21,7 @@ export function readConfig(env = process.env) {
   if (!['http:', 'https:'].includes(django.protocol) || django.username || django.password || django.search || django.hash) throw new Error('DJANGO_API_URL must be an HTTP service origin.');
   if (!/^[a-zA-Z0-9.:[\]-]+$/.test(config.djangoHost)) throw new Error('Invalid DJANGO_API_HOST.');
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error('Invalid PORT.');
+  if (!['127.0.0.1', '0.0.0.0'].includes(config.bindHost)) throw new Error('Invalid AGENT_BIND_HOST.');
   return config;
 }
 
@@ -104,5 +107,5 @@ export function createServer({ config = readConfig(), run = runAgent, fetchImpl,
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config = readConfig();
   if (!config.token) throw new Error('AGENT_SERVICE_TOKEN is required.');
-  createServer({ config }).listen(config.port, '0.0.0.0', () => console.log(`ConnectNYC agent listening on ${config.port} (${config.apiKey ? 'ai' : 'search'} mode).`));
+  createServer({ config }).listen(config.port, config.bindHost, () => console.log(`ConnectNYC agent listening on ${config.bindHost}:${config.port} (${config.apiKey ? 'ai' : 'search'} mode).`));
 }

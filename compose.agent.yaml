@@ -1,22 +1,13 @@
-# Optional local Agent service. Keep the standard web/database deployment usable.
+# Run the same supervised Django + internal Node image used by deployment.
 services:
   web:
     environment:
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1},web
-      AGENT_SERVICE_URL: http://agent:8090
+      AGENT_ENABLED: "1"
+      AGENT_SERVICE_URL: http://127.0.0.1:8090
       AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:?Run python3 scripts/configure_agent.py first}
       AGENT_READ_TIMEOUT: 75
-    # Streams and the Agent's read-only API calls share this web service.
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --worker-class gthread --threads 4 --timeout 90 --access-logfile -"]
-  agent:
-    build: ./agent-service
-    environment:
-      PORT: 8090
-      AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:?Run python3 scripts/configure_agent.py first}
-      DJANGO_API_URL: http://web:8000
-      DJANGO_API_HOST: localhost
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
-    # No host port: browser requests pass through Django's CSRF-protected route.
-    init: true
+    # The image entrypoint starts both processes, forwards signals and watches failures.
+    command: []

@@ -18,8 +18,68 @@ from moderation.services import flagged_ids
 from reviews.services import rating_summary, visible_reviews
 
 from .filters import active_filter_chips, apply_filters, filter_options, read_params
+from .geocoding import resolve_location
 from .models import Hotspot, HotspotFollow
 from .sorting import SORTS, distance_miles, parse_near, sort_hotspots
+from .spatial import METERS_PER_MILE, nearby_hotspots
+
+SEARCH_RADII = (
+    ("auto", "Auto: 500 m to 5 km"),
+    ("500", "500 m"),
+    ("1000", "1 km"),
+    ("2000", "2 km"),
+    ("5000", "5 km"),
+    ("10000", "10 km"),
+)
+
+
+def _radius_label(radius):
+    return f"{radius} m" if radius < 1000 else f"{radius / 1000:g} km"
+
+
+def _search_map_data(active_hotspots, filters):
+    """Share location resolution and spatial results between HTML and JSON."""
+    if filters.get("mode") != "nearby" or not filters.get("q"):
+        hotspots = sort_hotspots(
+            apply_filters(active_hotspots, filters),
+            filters.get("sort"),
+            filters.get("near"),
+        )
+        return _map_data(hotspots, filters.get("sort"), filters.get("near")), None, None
+    radius_value = filters.get("radius", "auto")
+    if radius_value not in dict(SEARCH_RADII):
+        return (
+            [],
+            {
+                "status": "invalid",
+                "message": "Choose Auto or a search radius between 500 m and 10 km.",
+                "locations": [],
+            },
+            None,
+        )
+    location = resolve_location(filters["q"], filters.get("location_id"))
+    if location.get("status") != "resolved" or not location.get("origin"):
+        return [], location, None
+    origin = location["origin"]
+    filters["location_id"] = origin["candidate_id"]
+    nearby = nearby_hotspots(
+        apply_filters(active_hotspots, filters),
+        (origin["latitude"], origin["longitude"]),
+        radius_m=None if radius_value == "auto" else int(radius_value),
+        sort=filters.get("sort"),
+    )
+    records = _map_data(
+        nearby["hotspots"],
+        filters.get("sort") or "nearest",
+        distances_m=nearby["distances"],
+    )
+    spatial = {
+        key: value
+        for key, value in nearby.items()
+        if key not in ("hotspots", "distances")
+    }
+    spatial["radius_label"] = _radius_label(spatial["radius_m"])
+    return records, location, spatial
 
 
 def _map_settings():
@@ -56,7 +116,7 @@ def _serialize_hotspot(hotspot, summary, reliability):
     }
 
 
-def _map_data(hotspots, sort=None, near=None):
+def _map_data(hotspots, sort=None, near=None, distances_m=None):
     availability = availability_by_hotspot([hotspot.pk for hotspot in hotspots])
     aggregates = {
         row["hotspot_id"]: row
@@ -83,6 +143,11 @@ def _map_data(hotspots, sort=None, near=None):
         records.append(_serialize_hotspot(hotspot, summary, availability[hotspot.pk]))
     origin = parse_near(near)
     for record in records:
+        if distances_m is not None and record["id"] in distances_m:
+            distance = distances_m[record["id"]]
+            record["distance_m"] = round(distance)
+            record["distance_miles"] = round(distance / METERS_PER_MILE, 2)
+            continue
         record["distance_miles"] = (
             round(distance_miles(origin, record["latitude"], record["longitude"]), 2)
             if origin
@@ -135,12 +200,27 @@ def _without_location(params, path):
 def map_view(request):
     active_hotspots = Hotspot.objects.filter(is_active=True)
     filters = read_params(request.GET)
-    hotspots = sort_hotspots(
-        apply_filters(active_hotspots, filters),
-        filters.get("sort"),
-        filters.get("near"),
+    map_data, location, spatial = _search_map_data(active_hotspots, filters)
+    # Explicit mode is required for spatial behavior; existing shared q/near URLs
+    # remain keyword searches. The blank landing form starts in nearby mode.
+    search_mode = filters.get("mode") or (
+        "keyword"
+        if filters.get("q") or filters.get("near") or filters.get("sort") == "nearest"
+        else "nearby"
     )
-    map_data = _map_data(hotspots, filters.get("sort"), filters.get("near"))
+    keyword_values = {
+        key: value
+        for key, value in filters.items()
+        if key not in ("location_id", "radius")
+    }
+    keyword_values["mode"] = "keyword"
+    choices = []
+    for candidate in (location or {}).get("locations", []):
+        values = {**filters, "location_id": candidate["candidate_id"]}
+        choices.append(
+            {**candidate, "select_url": f"{request.path}?{urlencode(values)}"}
+        )
+    origin = (location or {}).get("origin") if spatial else None
     total_count = active_hotspots.count()
     context = {
         **_map_settings(),
@@ -150,9 +230,24 @@ def map_view(request):
         "provider_count": len({item["provider"] for item in map_data}),
         "borough_count": len({item["borough"] for item in map_data}),
         "filters": filters,
-        "is_filtered": any(name not in ("sort", "near") for name in filters),
+        "is_filtered": any(
+            name not in ("sort", "near", "mode", "radius", "location_id")
+            for name in filters
+        ),
+        "search_mode": search_mode,
+        "radius_options": SEARCH_RADII,
+        "search_radius": filters.get("radius", "auto"),
+        "location_result": location,
+        "location_choices": choices,
+        "search_origin": (
+            {**origin, "radius_m": spatial["radius_m"]} if origin else None
+        ),
+        "spatial_search": spatial,
+        "keyword_search_url": f"{request.path}?{urlencode(keyword_values)}",
         "near_without_location": filters.get("sort") == "nearest"
-        and "near" not in filters,
+        and "near" not in filters
+        and not origin
+        and search_mode != "nearby",
         "clear_location_url": _without_location(request.GET, request.path),
         "sort_options": SORTS.items(),
         "filter_options": (
@@ -222,15 +317,23 @@ def detail(request, pk):
 @require_GET
 def hotspot_data(request):
     filters = read_params(request.GET)
-    hotspots = sort_hotspots(
-        apply_filters(Hotspot.objects.filter(is_active=True), filters),
-        filters.get("sort"),
-        filters.get("near"),
+    records, location, spatial = _search_map_data(
+        Hotspot.objects.filter(is_active=True), filters
     )
-    records = _map_data(hotspots, filters.get("sort"), filters.get("near"))
-    return JsonResponse(
-        {"count": len(records), "filters": filters, "hotspots": records}
-    )
+    payload = {"count": len(records), "filters": filters, "hotspots": records}
+    status = 200
+    if location is not None:
+        payload["location"] = location
+        payload["search"] = spatial
+        payload["search_performed"] = spatial is not None
+        status = {"unavailable": 503, "throttled": 429, "invalid": 400}.get(
+            location.get("status"), 200
+        )
+    response = JsonResponse(payload, status=status)
+    retry_after = location.get("retry_after") if location else None
+    if isinstance(retry_after, int) and retry_after > 0:
+        response["Retry-After"] = str(retry_after)
+    return response
 
 
 @require_POST

@@ -1,5 +1,6 @@
 FROM node:22.20.0-bookworm-slim
 WORKDIR /app
+ENV AGENT_BIND_HOST=0.0.0.0
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY src ./src

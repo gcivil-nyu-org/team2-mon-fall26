@@ -18,23 +18,40 @@ Open `/agent/` on the configured local web port (`WEB_PORT`, currently 8010 in t
 
 > Find Wi-Fi near Bryant Park with a bookstore within 1 km.
 
-The defaults are `DEEPSEEK_MODEL=deepseek-flash` and `DEEPSEEK_BASE_URL=https://api.deepseek.com`, following the current [DeepSeek API documentation](https://api-docs.deepseek.com/). `DEEPSEEK_API_KEY` stays server-side. Restart/recreate the Agent container after changing its environment:
+The defaults are `DEEPSEEK_MODEL=deepseek-flash` and `DEEPSEEK_BASE_URL=https://api.deepseek.com`, following the current [DeepSeek API documentation](https://api-docs.deepseek.com/). `DEEPSEEK_API_KEY` stays server-side. Restart/recreate the web container after changing its environment:
 
 ```sh
-docker compose -p connectnyc-poi -f compose.yaml -f compose.agent.yaml up -d --force-recreate agent
+docker compose -p connectnyc-poi -f compose.yaml -f compose.agent.yaml up -d --force-recreate web
 ```
 
 ## Components and boundaries
 
 - Django serves the page, validates browser requests and proxies the response stream. `POST /api/agent/chat/` requires Django CSRF protection. The browser never receives model credentials or the internal service token.
-- A separate Node service runs Pi's agent loop and DeepSeek tool calling. The optional Compose file makes this service internal-only, with bearer authentication between Django and Node. Existing web/database setup works without this service.
+- An internal Node process runs Pi's agent loop and DeepSeek tool calling in the same deployment image as Django. A supervisor starts both processes, forwards shutdown signals and stops the container if either process fails. Node binds only to loopback port 8090 and requires bearer authentication; only Django's port 8000 is exposed. Existing web/database setup works with the Agent disabled.
 - Agent tools call a fixed Django API base. They cannot select arbitrary hosts, execute shell commands, run SQL or modify user content.
-- `/api/agent/locations/` resolves names against the local hotspot and POI catalog. It is not a general address geocoder; unmatched or ambiguous locations need clarification.
-- `/api/agent/hotspots/` provides bounded hotspot results, including a real radius cutoff. `/api/agent/hotspots/<id>/` exposes public profile details. `/api/hotspots/<id>/places/` reuses the nearby-places API.
+- `/api/agent/locations/` shares the map's cached NYC location resolver. With external geocoding explicitly enabled, names and addresses missing from the local catalog can resolve through the configured provider. Ambiguous locations need clarification. See [location search](LOCATION-SEARCH.md) for attribution, caching and rate limits.
+- `/api/agent/hotspots/` provides bounded hotspot results, including a hard cutoff for explicit radii and adaptive search when no radius is specified. `/api/agent/hotspots/<id>/` exposes public profile details. `/api/hotspots/<id>/places/` reuses the nearby-places API.
 - The service streams `status`, `tool_start`, `tool_end`, `map_update`, `text_delta`, `done` and `error` events. Maps are derived from successful tool responses, not coordinates invented in model text.
 - Chat history is kept in the current browser page and bounded in requests. A page reload starts a new conversation. When AI mode is used, submitted messages and relevant public tool results are sent to DeepSeek; private account data is not included.
 
-The Compose web server uses multiple threads so an open chat stream does not prevent the Agent from calling the same Django service. Production deployment needs the Node service, a private network, configured secrets and a reverse proxy that permits streaming without buffering. The local Compose setup does not deploy these changes to AWS.
+The enabled web server uses two Gunicorn workers with four threads each so an open chat stream does not prevent tool calls back to Django. The pinned Node runtime and locked dependencies are built into the Docker image. The local Compose setup does not itself deploy changes to AWS.
+
+## Dev environment activation
+
+After the development PR is approved and deployed, configure only the integration environment's protected settings:
+
+```text
+AGENT_ENABLED=1
+AGENT_SERVICE_TOKEN=<random private token>
+DEEPSEEK_API_KEY=<private model key>
+DEEPSEEK_MODEL=deepseek-flash
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+GEOCODING_ENABLED=1
+```
+
+Generate the internal token with the local helper or a secret generator. Do not put either secret in Git, PR descriptions, screenshots or terminal output. `AGENT_ENABLED` defaults to 0; enabling it without the token fails startup with a clear error. A missing model key uses the explicitly labeled Search mode. External geocoding defaults off and requires reviewing the provider policy linked above.
+
+The entrypoint fixes internal Django/Node URLs to loopback. When `DJANGO_BEHIND_HTTPS_PROXY=1`, internal tool calls set the forwarded HTTPS scheme accepted by Django so they do not redirect to a nonexistent local TLS listener. Keep the actual load balancer/proxy configuration consistent with that setting. Verify that the public reverse proxy allows streaming without buffering; check the Agent status endpoint and one complete live request after deployment.
 
 ## Result interpretation and recovery
 
@@ -44,8 +61,12 @@ Transient read failures have bounded retries; invalid input and an empty result 
 
 ## Validation
 
-All 426 Django tests passed against isolated MySQL, including 24 Agent gateway/data tests. All 21 Node tests passed, including the actual Pi loop with a mocked provider, bounded retries, cancellation, authentication, result validation and comparison map state. An isolated browser fixture checked fragmented streaming, UTF-8, safe rendering, stop/retry, IME input, history limits and scroll/selection preservation.
+The shared location-search increment passed **463 Django tests on isolated MySQL**, with **99% coverage**, and **34 Node tests inside the deployment image**. Checks include geocoder caching/rate limits, concurrent workers, radius boundaries, filter combinations, ambiguous locations, explicit-radius enforcement, current-distance preservation and supervisor shutdown. Formatting, lint, Django checks and migration consistency passed.
+
+The earlier Agent implementation passed 426 Django and 21 Node tests. Its isolated browser fixture checked fragmented streaming, UTF-8, safe rendering, stop/retry, IME input, history limits and scroll/selection preservation.
 
 On December 8, real local browser acceptance verified the map tiles, source-backed cards, marker/card selection and a 390 px viewport without horizontal overflow. Real DeepSeek requests then resolved Bryant Park, searched the official hotspot records, read public details and queried cafes/bookstores. The bookstore request published a hotspot map before the answer finished; a browser request for both categories displayed 18 deduplicated venue records and completed in AI mode. No model key is stored in Git. These are local checks, not production acceptance or a performance benchmark.
 
-To repeat the backend checks, run the Django tests against an isolated test database and `npm ci && npm test` inside `agent-service`. Live DeepSeek acceptance requires a valid configured key; mocked provider tests and Search mode alone do not establish live model acceptance.
+The final supervised image was also checked through the browser with real DeepSeek: Empire State Building resolved successfully, adaptive discovery returned nearby hotspots and bookstore cards, and a separate explicit 1 km request retained that boundary and showed Bryant Park at 628 m even after fetching its details. These checks used the local 36-hotspot sample and 4,082 POIs; they are not production acceptance.
+
+To repeat the backend checks, run Django tests against an isolated test database with `GEOCODING_ENABLED=0` so mocked provider tests never call the public geocoder, and run `npm ci && npm test` inside `agent-service`. Live DeepSeek acceptance requires a valid configured key; mocked provider tests and Search mode alone do not establish live model acceptance.

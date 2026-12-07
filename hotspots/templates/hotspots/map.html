@@ -19,11 +19,24 @@
   {% if total_count %}
   <section class="search-panel" aria-labelledby="search-title">
     <h2 id="search-title" class="visually-hidden">Search and filter hotspots</h2>
-    <form id="hotspot-filters" class="search-form" method="get" action="{% url 'hotspots:map' %}" role="search">
+    <form id="hotspot-filters" class="search-form search-form-with-place" method="get" action="{% url 'hotspots:map' %}" role="search" data-search-mode="{{ search_mode }}">
+      <fieldset class="search-mode-controls">
+        <legend class="visually-hidden">Search mode</legend>
+        <label><input type="radio" name="mode" value="nearby"{% if search_mode == 'nearby' %} checked{% endif %}> Nearby a place</label>
+        <label><input type="radio" name="mode" value="keyword"{% if search_mode == 'keyword' %} checked{% endif %}> Keyword search</label>
+        <p id="search-mode-help">{% if search_mode == 'nearby' %}Find hotspots around a landmark or a full street address. A place is looked up only when you search.{% else %}Match hotspot names, providers, and recorded addresses.{% endif %}</p>
+      </fieldset>
       <div class="search-field">
-        <label for="search-q">Search by location, address or landmark</label>
-        <input id="search-q" name="q" type="search" value="{{ filters.q|default:'' }}" maxlength="100" placeholder="e.g. Bryant Park, Court St or 11201" autocomplete="off">
+        <label for="search-q" id="search-q-label">{% if search_mode == 'nearby' %}Landmark or full street address{% else %}Hotspot name, provider, or recorded address{% endif %}</label>
+        <input id="search-q" name="q" type="search" value="{{ filters.q|default:'' }}" maxlength="100" placeholder="{% if search_mode == 'nearby' %}e.g. Bryant Park or 476 Fifth Avenue{% else %}e.g. City Tech, Court St or 11201{% endif %}" autocomplete="off" aria-describedby="search-mode-help">
       </div>
+      <div class="filter-field search-radius-field" id="search-radius-field"{% if search_mode != 'nearby' %} hidden{% endif %}>
+        <label for="filter-radius">Search radius</label>
+        <select id="filter-radius" name="radius" data-autosubmit{% if search_mode != 'nearby' %} disabled{% endif %}>
+          {% for value, label in radius_options %}<option value="{{ value }}"{% if value == search_radius %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <input type="hidden" id="filter-location-id" name="location_id" value="{{ filters.location_id|default:'' }}">
       <div class="filter-field">
         <label for="filter-borough">Borough</label>
         <select id="filter-borough" name="borough" data-autosubmit>
@@ -55,17 +68,36 @@
       <div class="filter-field">
         <label for="filter-sort">Sort by</label>
         <select id="filter-sort" name="sort" data-autosubmit>
-          <option value="">Default order</option>
-          {% for value, label in sort_options %}<option value="{{ value }}"{% if value == filters.sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          <option value="">{% if search_mode == 'nearby' and filters.q %}Nearest first{% else %}Default order{% endif %}</option>
+          {% for value, label in sort_options %}<option value="{{ value }}"{% if value == filters.sort %} selected{% endif %}>{% if value == 'nearest' and search_mode == 'nearby' and filters.q %}Nearest to this place{% else %}{{ label }}{% endif %}</option>{% endfor %}
         </select>
       </div>
       <input type="hidden" id="filter-near" name="near" value="{{ filters.near|default:'' }}">
       <div class="search-actions">
-        <button type="submit" class="button button-primary">Search</button>
+        <button type="submit" class="button button-primary" id="hotspot-search-submit">Search</button>
         <button type="button" class="button button-secondary near-me-button js-only" id="near-me" data-near-me><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="3" fill="currentColor"/><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2.5M10 16v2.5M1.5 10H4M16 10h2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Near me</button>
         {% if is_filtered %}<a class="button button-secondary" href="{% url 'hotspots:map' %}">Clear all</a>{% endif %}
       </div>
     </form>
+    <p class="place-search-loading" id="place-search-loading" role="status" hidden>Finding the place and nearby hotspots…</p>
+    {% if location_result %}
+    <section class="place-search-summary{% if search_origin %} is-resolved{% endif %}" aria-label="Place search status">
+      {% if search_origin %}
+        <h3>Nearby {{ search_origin.name }}</h3>
+        {% if search_origin.label and search_origin.label != search_origin.name %}<p>{{ search_origin.label }}</p>{% endif %}
+        <p><strong>{{ hotspot_count }} hotspot{{ hotspot_count|pluralize }}</strong> within {{ spatial_search.radius_label }} with your current filters. Distances are measured in a straight line.</p>
+        {% if spatial_search.expanded %}<p class="place-search-expanded">Auto expanded the search from 500 m to {{ spatial_search.radius_label }} to look for at least 5 hotspots. Select a fixed radius to set a firm limit.</p>{% elif search_radius == 'auto' %}<p>Auto starts at 500 m and can expand to 1 km, 2 km, or 5 km to look for at least 5 hotspots.</p>{% else %}<p>This fixed radius is a firm limit; the search has not expanded beyond it.</p>{% endif %}
+      {% elif location_choices %}
+        <h3>Which place did you mean?</h3><p>{{ location_result.message|default:"Choose the location to use as your search center." }}</p>
+        <ul class="place-search-choices">{% for location in location_choices %}<li><a href="{{ location.select_url }}"><strong>{{ location.name }}</strong><span>{{ location.label }}</span></a></li>{% endfor %}</ul>
+      {% else %}
+        <h3>{% if location_result.status == 'unavailable' or location_result.status == 'throttled' %}Location lookup is unavailable{% elif location_result.status == 'keyword' %}Try keyword search{% elif location_result.status == 'needs_address' %}Use a full street address{% elif location_result.status == 'invalid' %}Choose a search radius{% else %}We could not identify that place{% endif %}</h3>
+        <p>{{ location_result.message|default:"Try a named landmark or a full address with a building number." }}</p>
+        <p>No nearby hotspot search has been completed. <a href="{{ keyword_search_url }}">Search the hotspot records by keyword</a>.</p>
+      {% endif %}
+      {% if location_result.source.url %}<p class="place-search-source">Location source: <a href="{{ location_result.source.url }}" target="_blank" rel="noopener noreferrer">{{ location_result.source.name }}</a></p>{% endif %}
+    </section>
+    {% endif %}
     {% if neighborhood_cleared %}<p class="field-help" role="status">The previous neighborhood is outside the selected borough, so its filter was cleared.</p>{% endif %}
     <p id="near-me-status" class="near-me-status" role="status"{% if not near_without_location %} hidden{% endif %}>{% if near_without_location %}Choose <strong>Near me</strong> and allow location access to sort hotspots by distance.{% endif %}</p>
     {% if filters.near %}
@@ -79,29 +111,32 @@
   </section>
   {% endif %}
 
-  {% if hotspot_count %}
+  {% if hotspot_count or search_origin %}
   <section class="explorer" aria-label="Hotspot explorer">
     <div class="explorer-toolbar">
-      <p class="result-count" role="status"><strong>{{ hotspot_count }}</strong> {% if is_filtered %}of {{ total_count }} hotspot{{ total_count|pluralize }} match{{ hotspot_count|pluralize:"es," }}{% else %}hotspot{{ hotspot_count|pluralize }}{% endif %} <span>across {{ borough_count }} borough{{ borough_count|pluralize }}</span></p>
+      <p class="result-count" role="status"><strong>{{ hotspot_count }}</strong> {% if search_origin %}hotspot{{ hotspot_count|pluralize }} within {{ spatial_search.radius_label }}{% elif is_filtered %}of {{ total_count }} hotspot{{ total_count|pluralize }} match{{ hotspot_count|pluralize:"es," }}{% else %}hotspot{{ hotspot_count|pluralize }}{% endif %}{% if hotspot_count %} <span>across {{ borough_count }} borough{{ borough_count|pluralize }}</span>{% endif %}</p>
+      {% if hotspot_count %}
       <div class="hotspot-chooser js-only">
         <label for="hotspot-select">Choose a hotspot</label>
         <select id="hotspot-select">
-          {% for hotspot in map_data %}<option value="{{ hotspot.id }}">{% if hotspot.distance_miles is not None %}{{ hotspot.distance_miles|floatformat:1 }} mi · {% endif %}{{ hotspot.choice_label }}</option>{% endfor %}
+          {% for hotspot in map_data %}<option value="{{ hotspot.id }}">{% if search_origin %}{{ hotspot.distance_m }} m · {% elif hotspot.distance_miles is not None %}{{ hotspot.distance_miles|floatformat:1 }} mi · {% endif %}{{ hotspot.choice_label }}</option>{% endfor %}
         </select>
       </div>
+      {% endif %}
     </div>
     <div class="explorer-body">
       <div class="map-column">
         <div id="hotspot-map" class="main-map" role="region" aria-label="Map of public Wi-Fi hotspot locations" data-tile-url="{{ tile_url }}" data-tile-attribution="{{ tile_attribution }}"{% if filters.near %} data-near="{{ filters.near }}"{% endif %}></div>
         <p id="map-notice" class="map-notice" role="status" hidden></p>
         <noscript><p class="map-notice">The interactive map needs JavaScript. Browse the hotspot profiles below to view location information.</p></noscript>
-        <div class="map-caption"><span class="map-key"><span class="legend-pin" aria-hidden="true"></span>Official hotspot location</span>{% if filters.near %}<span class="map-key"><span class="legend-you" aria-hidden="true"></span>Your location</span>{% endif %}<span>Choose a marker to see details</span></div>
+        <div class="map-caption"><span class="map-key"><span class="legend-pin" aria-hidden="true"></span>Official hotspot location</span>{% if search_origin %}<span class="map-key"><span class="legend-search-origin" aria-hidden="true"></span>Search center · {{ spatial_search.radius_label }} radius</span>{% elif filters.near %}<span class="map-key"><span class="legend-you" aria-hidden="true"></span>Your location</span>{% endif %}{% if hotspot_count %}<span>Choose a marker to see details</span>{% endif %}</div>
       </div>
 
       <aside class="hotspot-preview" aria-label="Selected hotspot">
+        {% if hotspot_count %}
         {% with first=map_data.0 %}
         <div class="preview-topline"><span class="source-badge official-badge"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m2 6 6-4 6 4M3 7h10M4 8v5m4-5v5m4-5v5M2 14h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Official data</span><span class="preview-caption">Selected hotspot</span></div>
-        <div class="preview-heading" aria-live="polite" aria-atomic="true"><span id="preview-borough" class="location-kicker">{{ first.borough }}</span><h2 id="preview-name">{{ first.name }}</h2><p id="preview-location">{{ first.location|default:"Location details not provided" }}</p><p id="preview-distance" class="preview-distance"{% if first.distance_miles is None %} hidden{% endif %}>{% if first.distance_miles is not None %}{{ first.distance_miles|floatformat:1 }} mi from you{% endif %}</p></div>
+        <div class="preview-heading" aria-live="polite" aria-atomic="true"><span id="preview-borough" class="location-kicker">{{ first.borough }}</span><h2 id="preview-name">{{ first.name }}</h2><p id="preview-location">{{ first.location|default:"Location details not provided" }}</p><p id="preview-distance" class="preview-distance"{% if first.distance_miles is None %} hidden{% endif %}>{% if search_origin %}{{ first.distance_m }} m from the search center{% elif first.distance_miles is not None %}{{ first.distance_miles|floatformat:1 }} mi from you{% endif %}</p></div>
         <dl class="preview-facts">
           <div><dt>Provider</dt><dd id="preview-provider">{{ first.provider|default:"Not provided" }}</dd></div>
           <div><dt>Hotspot type</dt><dd id="preview-type">{{ first.location_type|default:"Not provided" }}</dd></div>
@@ -112,15 +147,20 @@
         <div class="availability-note"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="6" r="1" fill="currentColor"/></svg><p>Current availability is unknown.<br><span>This is a recorded location, not a live connection status.</span></p></div>
         <a id="preview-profile-link" class="button button-primary" href="{{ first.profile_url }}">View hotspot profile <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         {% endwith %}
+        {% else %}
+        <div class="preview-heading"><h2>No hotspots within {{ spatial_search.radius_label }}</h2><p>The place was found, but no recorded hotspots match this radius and the selected filters.</p><p>Try a larger radius or remove a filter.</p></div>
+        {% endif %}
       </aside>
     </div>
   </section>
   <div class="dataset-note"><span class="source-badge official-badge">NYC Open Data</span><p>{% if demo_mode %}This demo shows a {{ total_count }}-record sample of official hotspot locations. {% endif %}Location information comes from the NYC Open Data hotspot dataset. Open a profile to see its source dates.</p></div>
-  <details class="hotspot-directory">
+  {% if hotspot_count %}<details class="hotspot-directory"{% if search_origin %} open{% endif %}>
     <summary>{% if is_filtered %}Browse {{ hotspot_count }} matching hotspot profile{{ hotspot_count|pluralize }}{% else %}Browse all {{ hotspot_count }} hotspot profiles{% endif %}</summary>
-    <ul>{% for hotspot in map_data %}<li><a href="{{ hotspot.profile_url }}"><span>{{ hotspot.choice_label }}</span><span>{% if hotspot.distance_miles is not None %}{{ hotspot.distance_miles|floatformat:1 }} mi · {% endif %}{{ hotspot.provider|default:"Provider not provided" }} · Record {{ hotspot.id }}</span></a></li>{% endfor %}</ul>
-  </details>
+    <ul>{% for hotspot in map_data %}<li><a href="{{ hotspot.profile_url }}"><span>{{ hotspot.choice_label }}</span><span>{% if search_origin %}{{ hotspot.distance_m }} m · {% elif hotspot.distance_miles is not None %}{{ hotspot.distance_miles|floatformat:1 }} mi · {% endif %}{{ hotspot.provider|default:"Provider not provided" }} · Record {{ hotspot.id }}</span></a></li>{% endfor %}</ul>
+  </details>{% endif %}
   {{ map_data|json_script:"map-data" }}
+  {% if search_origin %}{{ search_origin|json_script:"search-origin" }}{% endif %}
+  {% elif location_result %}
   {% elif is_filtered %}
   <section class="empty-state no-matches" role="status"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="9" stroke="currentColor" stroke-width="2"/><path d="m21 21 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><h2>No hotspots match your search</h2><p>None of the {{ total_count }} official hotspot locations match{% if filters.q %} &ldquo;{{ filters.q }}&rdquo;{% endif %}{% if filter_chips|length > 1 or not filters.q %} with the selected filters{% endif %}. Try a different location, or remove a filter above.</p><a href="{% url 'hotspots:map' %}" class="button button-primary">Show all hotspots</a></section>
   {% else %}

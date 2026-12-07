@@ -5,8 +5,6 @@ from urllib.parse import urlsplit
 
 import requests
 from django.conf import settings
-from django.db.models import Case, IntegerField, Value, When
-from django.db.models.functions import Lower
 from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -15,18 +13,17 @@ from django.views.decorators.http import require_GET, require_POST
 
 from availability.services import hotspot_availability
 from hotspots.filters import FILTERS, MAX_QUERY_LENGTH, apply_filters, read_params
+from hotspots.geocoding import get_candidate, resolve_location
 from hotspots.models import Hotspot
-from hotspots.sorting import SORTS, distance_miles, parse_near, sort_hotspots
+from hotspots.spatial import RADII, nearby_hotspots
+from hotspots.sorting import SORTS, parse_near, sort_hotspots
 from hotspots.views import _map_data, _serialize_hotspot
-from places.models import PointOfInterest
-from places.services import METERS_PER_MILE, RADII
 from reviews.services import rating_summary, visible_reviews
 
 BODY_LIMIT = 20 * 1024
 TEXT_LIMIT = 2000
 HISTORY_LIMIT = 12
 HOTSPOT_LIMIT = 10
-LOCATION_LIMIT = 5
 UNAVAILABLE = "Agent service is unavailable. You can still use Find Wi-Fi."
 
 
@@ -57,84 +54,41 @@ def agent_page(request):
     return render(request, "concierge/agent.html", {"agent_config": config})
 
 
-def _name_matches(queryset, query):
-    for word in query.split():
-        queryset = queryset.filter(name__icontains=word)
-    return queryset.annotate(
-        match_rank=Case(
-            When(name__iexact=query, then=Value(0)),
-            When(name__istartswith=query, then=Value(1)),
-            default=Value(2),
-            output_field=IntegerField(),
-        )
-    ).order_by("match_rank", Lower("name"), "pk")
-
-
 @require_GET
 def locations(request):
-    query = " ".join(request.GET.get("q", "").split())
-    if (
-        set(request.GET) - {"q"}
-        or len(request.GET.getlist("q")) > 1
-        or len(query) > MAX_QUERY_LENGTH
+    if set(request.GET) - {"q", "location_id"} or any(
+        len(request.GET.getlist(key)) != 1 for key in request.GET
     ):
-        return _error("Use a local place name of at most 100 characters.")
-    if not query:
-        return JsonResponse({"count": 0, "locations": []})
-    candidates = []
-    # Both catalogs are local. Distinct locations avoid suggesting multiple
-    # official access points for the same named site at the same coordinates.
-    for source, queryset in (
-        ("hotspot", Hotspot.objects.filter(is_active=True)),
-        ("place", PointOfInterest.objects.all()),
-    ):
-        seen = set()
-        for record in _name_matches(queryset, query).iterator():
-            name = record.display_name if source == "hotspot" else record.name
-            key = (
-                name.casefold(),
-                round(float(record.latitude), 6),
-                round(float(record.longitude), 6),
-            )
-            if key in seen:
-                continue
-            seen.add(key)
-            candidate = {
-                "id": record.pk if source == "hotspot" else record.source_id,
-                "name": name,
-                "latitude": float(record.latitude),
-                "longitude": float(record.longitude),
-                "source": source,
-            }
-            if source == "hotspot":
-                candidate["hotspot_id"] = record.pk
-            candidates.append(
-                (
-                    record.match_rank,
-                    name.casefold(),
-                    source,
-                    str(candidate["id"]),
-                    key,
-                    candidate,
-                )
-            )
-            if len(seen) == LOCATION_LIMIT:
-                break
-    found = []
-    seen = set()
-    for *_rank, key, candidate in sorted(candidates):
-        if key not in seen:
-            found.append(candidate)
-            seen.add(key)
-        if len(found) == LOCATION_LIMIT:
-            break
-    return JsonResponse({"count": len(found), "locations": found})
+        return _error("Use a place name and an optional location choice once each.")
+    try:
+        result = resolve_location(
+            request.GET.get("q", ""), request.GET.get("location_id")
+        )
+    except ValueError as exc:
+        return _error(str(exc))
+    response = JsonResponse(
+        {
+            "count": len(result["locations"]),
+            "locations": result["locations"],
+            "resolution": {
+                key: value
+                for key, value in result.items()
+                if key not in {"locations", "source"}
+            },
+            "source": result["source"],
+        },
+        status={"unavailable": 503, "throttled": 429}.get(result["status"], 200),
+    )
+    if isinstance(result.get("retry_after"), int) and result["retry_after"] > 0:
+        response["Retry-After"] = str(result["retry_after"])
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @require_GET
 def hotspots(request):
     params = request.GET
-    allowed = {"q", *FILTERS, "sort", "near", "radius_m", "limit"}
+    allowed = {"q", *FILTERS, "sort", "near", "location_id", "radius_m", "limit"}
     if set(params) - allowed or any(len(params.getlist(key)) != 1 for key in params):
         return _error("Use supported search parameters once each.")
     if len(params.get("q", "")) > MAX_QUERY_LENGTH or any(
@@ -147,39 +101,55 @@ def hotspots(request):
     limit = int(limit_value)
     if not 1 <= limit <= HOTSPOT_LIMIT:
         return _error("Limit must be an integer from 1 to 10.")
-    origin = parse_near(params.get("near", ""))
+    if "near" in params and "location_id" in params:
+        return _error("Choose a location ID or near coordinates, not both.")
+    selected = None
+    if "location_id" in params:
+        selected = get_candidate(params["location_id"])
+        if selected is None:
+            return _error("That location choice has expired. Resolve the place again.")
+        origin = selected["latitude"], selected["longitude"]
+    else:
+        origin = parse_near(params.get("near", ""))
     if "near" in params and origin is None:
         return _error("Near must contain valid latitude,longitude coordinates.")
-    radius = params.get("radius_m", "1000")
-    if radius not in {str(value) for value in RADII}:
+    radius_value = params.get("radius_m")
+    if radius_value is not None and radius_value not in {str(value) for value in RADII}:
         return _error("Radius must be 500, 1000, 2000, 5000 or 10000 meters.")
-    if "radius_m" in params and origin is None:
-        return _error("A radius requires near coordinates.")
+    if radius_value is not None and origin is None:
+        return _error("A radius requires a resolved location or near coordinates.")
     sort = params.get("sort", "").strip()
     if sort and sort not in SORTS:
         return _error("Choose a supported sort order.")
     if sort == "nearest" and origin is None:
-        return _error("Nearest sorting requires near coordinates.")
+        return _error(
+            "Nearest sorting requires a resolved location or near coordinates."
+        )
     filters = read_params(params)
     if origin:
-        # Retain precise coordinates for the cutoff; the map's rounded query
-        # representation is not precise enough for a radius boundary.
+        # A place name locates the origin; it must not also require every nearby
+        # hotspot to contain that name. Other official filters still combine.
+        filters.pop("q", None)
         filters["near"] = f"{origin[0]},{origin[1]}"
     queryset = apply_filters(Hotspot.objects.filter(is_active=True), filters)
-    matches = list(queryset)
-    distances = {}
+    spatial = None
     if origin:
-        distances = {
-            item.pk: distance_miles(origin, item.latitude, item.longitude)
-            * METERS_PER_MILE
-            for item in matches
-        }
-        matches = [item for item in matches if distances[item.pk] <= int(radius)]
-        sort = sort or "nearest"
-    matches = sort_hotspots(matches, sort, filters.get("near"))
-    records = _map_data(matches[:limit], sort or "default", filters.get("near"))
-    for record in records:
-        record["distance_m"] = round(distances[record["id"]], 1) if origin else None
+        spatial = nearby_hotspots(
+            queryset,
+            origin,
+            int(radius_value) if radius_value is not None else None,
+            sort,
+        )
+        matches = spatial["hotspots"]
+    else:
+        matches = list(sort_hotspots(queryset, sort))
+    # Distances were measured by the shared search service, so serialize the
+    # selected rows without calculating them again.
+    records = _map_data(
+        matches[:limit],
+        sort or "default",
+        distances_m=spatial["distances"] if spatial else None,
+    )
     payload = {
         "count": len(records),
         "total_count": len(matches),
@@ -189,12 +159,22 @@ def hotspots(request):
         "source": {"name": Hotspot.source_name, "url": Hotspot.source_url},
     }
     if origin:
-        payload["origin"] = {
+        payload["origin"] = selected or {
             "latitude": origin[0],
             "longitude": origin[1],
             "label": "Search location",
         }
-        payload["radius_m"] = int(radius)
+        payload.update(
+            {
+                key: spatial[key]
+                for key in (
+                    "radius_m",
+                    "initial_radius_m",
+                    "expanded",
+                    "expansion_steps",
+                )
+            }
+        )
     return JsonResponse(payload)
 
 
