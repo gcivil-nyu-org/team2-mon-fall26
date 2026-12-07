@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     "moderation.apps.ModerationConfig",
     "forum.apps.ForumConfig",
     "notifications.apps.NotificationsConfig",
+    "places.apps.PlacesConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
