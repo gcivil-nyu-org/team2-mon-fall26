@@ -4,13 +4,19 @@ Last updated: **December 8, 2026**.
 
 This document records implementation progress, remaining work, and development history for Connect NYC. GitHub and ZenHub remain the sources for requirements, assignments, and workflow status. Update this record as work progresses; preserve the dated archive below.
 
+## E01 extension — Agent discovery
+
+Implemented locally on `boqing-city-agent`, which includes the nearby-places branch. `/agent/` provides an independent English conversation and live map. A Pi Agent Core service is configured for DeepSeek and calls four bounded, read-only Django tools. Tool results immediately render source-backed hotspot and venue cards; the page supports stop, retry and responsive layouts. Existing hotspot profiles can pass their hotspot as context.
+
+All 426 Django tests and 21 Node tests passed. Browser acceptance verified real local search, map/card selection, attribution and the narrow layout. The Pi loop was tested with a mocked provider stream and then with a real DeepSeek request: it resolved Bryant Park, searched hotspots, read the profile, queried nearby bookstores and streamed an English recommendation. The API key is saved only in the ignored local `.env` with mode 0600. Release review and production deployment remain outstanding. [Setup and behavior](AGENT.md).
+
 ## E01 extension — Explore nearby places
 
 Implemented locally on `boqing-nearby-poi`, based on develop `c5d6457`. A selected hotspot links to a nearby-places section with cafes, libraries, bookstores, galleries and museums, category/radius controls, a distance-sorted list, map selection, source links and directions. The hotspot's coordinates are the search origin; browser geolocation is not requested. Gallery and museum venues are covered; current exhibition schedules are outside this increment.
 
 An independent `places` table holds 4,082 OpenStreetMap objects from a documented December 7 snapshot. The public API reads MySQL; no runtime request to public Overpass is needed. Initial container startup seeds an empty catalog, while restarts preserve existing data. [Behavior and maintenance](NEARBY-PLACES.md) · [Data provenance](../data/places/README.md).
 
-Local implementation and validation do not change earlier Story estimates or issue closure. Next: review and release this branch through the team's normal PR/CI process, then verify the imported catalog and user journey on integration and production. No GitHub or ZenHub status was changed for this extension.
+Local implementation and validation do not change earlier Story estimates or issue closure. The two POI commits are published in [PR #116](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/116), targeting `develop`; approval and CI are pending. Next: merge after required checks/review, then verify the imported catalog and user journey on integration and production. No ZenHub status was changed for this extension.
 
 ## Current testing-party handoff — November 23, 2026
 
@@ -403,3 +409,14 @@ The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_
 - Added 5 km and 10 km choices alongside 500 m, 1 km and 2 km. Updated API validation, empty-result map zoom defaults, UI and setup documentation. The nearest-100 cap and full matching count remain visible for broad searches.
 - All 22 POI tests passed on isolated MySQL, including a new regression for the exact 5 km and 10 km boundaries with category filtering. Black, Flake8, JavaScript syntax and whitespace checks passed. The local demo was rebuilt; the profile renders both new options and live API checks returned 1,763 matches at 5 km and 2,949 at 10 km around Bryant Park, each showing the nearest 100.
 - Stored in local branch `boqing-nearby-poi`. No additional service concepts were implemented, and no production or GitHub/ZenHub workflow state changed.
+
+
+### December 8, 2026 — Independent Agent page and DeepSeek integration
+
+- Added `/agent/` with an English chat, live Leaflet map and linked hotspot/POI cards. Source metadata and hotspot-to-venue relationships remain visible. Existing profile pages can open the Agent with the hotspot selected.
+- Added four bounded read-only Django tools and a CSRF-protected SSE gateway. The optional private Node service uses pinned Pi Agent Core 1.8.0 and DeepSeek, with eight-tool/60-second limits, bounded retries, cancellation and explicit Search mode fallback. Search origins/IDs come from actual data. Multi-category results retain their associations and deduplicate shared venues.
+- All **426 Django tests** passed on MySQL, including 24 new gateway/data tests. All **21 Node tests** passed. Black, Flake8, JavaScript syntax, Django checks, migration consistency and whitespace checks passed. No database migration was needed for the Agent.
+- Browser/fixture checks covered live map updates, card selection, error/empty states, stop/retry, split UTF-8/SSE, safe text and links, IME entry, history size, scroll/selection preservation, reduced motion, dark styling and a narrow viewport. Real local searches verified Bryant Park cafes, Union Square Park libraries, empty catalog matches, zero-radius rejection and grouped 5,000-meter input. The arts example explicitly uses a 2 km radius because the local catalog has no hotspot within 500 m of the Metropolitan Museum of Art.
+- A real DeepSeek request successfully resolved Bryant Park, searched hotspots, read details and found six bookstores; its map arrived before the completed English answer. A browser request for cafes and bookstores completed in AI mode with 18 venue markers. The supplied key is saved only in the ignored local `.env` (0600), never in tracked files.
+- Local demo remains `http://localhost:8010/agent/`, branch `boqing-city-agent`. Optional Compose deployment includes the internal web hostname and threaded Django workers to support Agent-to-Django requests while a stream is open. This is not an AWS deployment.
+- Published the preceding **POI-only** commits as [PR #116](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/116) to `develop`. Teammate approval and CI are pending; the Agent changes are separate and remain local. No Story points or ZenHub states were changed.

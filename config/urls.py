@@ -19,5 +19,6 @@ urlpatterns = [
     path("forum/", include("forum.urls")),
     path("", include("notifications.urls")),
     path("", include("places.urls")),
+    path("", include("concierge.urls")),
     path("", include("hotspots.urls")),
 ]

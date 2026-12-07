@@ -57,7 +57,9 @@ python-dotenv==1.2.4
 pytokens==0.4.1
     # via black
 requests==2.34.2
-    # via coveralls
+    # via
+    #   -r requirements.in
+    #   coveralls
 rich==15.0.0
     # via typer
 shellingham==1.5.4
