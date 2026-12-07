@@ -1,0 +1,67 @@
+.nearby-section { margin-top: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); scroll-margin-top: 20px; }
+.nearby-section > summary { padding: 24px 30px; cursor: pointer; list-style: none; }
+.nearby-section > summary::-webkit-details-marker { display: none; }
+.nearby-section > summary h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; font-size: 21px; font-weight: 660; letter-spacing: -.4px; }
+.nearby-section > summary small { flex: 1; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.nearby-section > summary svg { width: 20px; height: 20px; margin-left: auto; color: var(--brand); }
+.nearby-section[open] > summary svg { transform: rotate(180deg); }
+.nearby-section > summary:focus-visible { outline-offset: -5px; border-radius: var(--radius); }
+.nearby-content { padding: 0 30px 26px; }
+.nearby-description, .nearby-scope, .nearby-source { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.nearby-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; margin-top: 22px; }
+.nearby-categories { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+.nearby-categories legend, .nearby-radius { color: var(--ink); font-size: 12px; font-weight: 600; }
+.nearby-categories legend { margin-bottom: 8px; padding: 0; }
+.nearby-categories > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.nearby-categories button { min-height: 40px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); font-size: 12px; cursor: pointer; }
+.nearby-categories button:hover { border-color: var(--brand); }
+.nearby-categories button[aria-pressed="true"] { border-color: var(--brand); background: var(--canvas); color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.nearby-radius { display: flex; flex-direction: column; gap: 8px; }
+.nearby-radius select { min-height: 40px; min-width: 100px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); font-size: 12px; }
+.nearby-scope { margin-top: 15px; }
+.nearby-status { margin-top: 20px; color: var(--ink); font-size: 13px; line-height: 1.6; }
+.nearby-status:empty { display: none; }
+#nearby-retry { margin-top: 10px; }
+.nearby-results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 22px; margin-top: 16px; }
+.nearby-list { display: grid; gap: 12px; max-height: 494px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 3px 6px 3px 3px; list-style: none; }
+.nearby-place { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--white); overflow-wrap: anywhere; }
+.nearby-place.is-selected { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
+.nearby-place-heading { display: flex; gap: 10px; align-items: baseline; }
+.nearby-place-number { display: inline-flex; align-items: center; justify-content: center; min-width: 23px; height: 23px; flex-shrink: 0; border: 1px solid var(--brand); border-radius: 50%; color: var(--brand); font-size: 11px; font-weight: 650; }
+.nearby-place h3 { min-width: 0; font-size: 15px; line-height: 1.4; }
+.nearby-place-select { padding: 0; border: 0; background: transparent; color: var(--brand); font-size: inherit; font-weight: 650; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.nearby-place-select:hover { text-decoration: underline; }
+.nearby-place-meta { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.nearby-place-address, .nearby-place-hours { margin-top: 7px; color: var(--ink); font-size: 12px; line-height: 1.6; }
+.nearby-place-hours { color: var(--muted); }
+.nearby-place-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 9px; font-size: 12px; font-weight: 600; }
+.nearby-place-links a { display: inline-flex; align-items: center; min-height: 34px; }
+.nearby-map-panel { min-width: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.nearby-map { height: 440px; background: var(--canvas); }
+.nearby-map-notice { padding: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.nearby-map-key { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; color: var(--muted); font-size: 11px; }
+.nearby-map-key > span { display: inline-flex; align-items: center; gap: 7px; }
+.nearby-hotspot-key, .nearby-place-key, .nearby-marker-pin { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid var(--white); box-shadow: 0 0 0 1px var(--brand); background: var(--brand); color: var(--white); font-size: 11px; font-weight: 700; }
+.nearby-hotspot-key { border-radius: 4px; }
+.nearby-place-key { border-radius: 50%; background: var(--white); color: var(--brand); }
+.nearby-marker-pin { width: 29px; height: 29px; border-radius: 50%; background: var(--white); color: var(--brand); box-shadow: 0 0 0 2px var(--brand), 0 2px 5px #16345b55; }
+.nearby-marker.is-selected .nearby-marker-pin { background: var(--brand); color: var(--white); transform: scale(1.15); }
+.nearby-hotspot-marker .nearby-marker-pin { border-radius: 6px; width: 33px; height: 33px; background: var(--brand); color: var(--white); }
+.nearby-popup-title { font-size: 13px; }
+.nearby-popup-meta { margin-top: 5px; }
+.nearby-source { margin-top: 18px; font-size: 11px; }
+.nearby-results.is-empty { grid-template-columns: 1fr; }
+.nearby-results.is-empty .nearby-list { display: none; }
+.nearby-results.is-empty .nearby-map { height: 290px; }
+@media (max-width: 760px) {
+  .nearby-section > summary { padding: 20px; }
+  .nearby-section > summary h2 { gap: 8px 10px; }
+  .nearby-section > summary small { order: 3; flex-basis: 100%; }
+  .nearby-content { padding: 0 20px 22px; }
+  .nearby-results { grid-template-columns: 1fr; gap: 16px; }
+  .nearby-map-panel { order: -1; }
+  .nearby-map { height: 280px; }
+  .nearby-list { max-height: 500px; }
+  .nearby-categories { flex-basis: 100%; }
+  .nearby-radius { flex-direction: row; align-items: center; }
+}

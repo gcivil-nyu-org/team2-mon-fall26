@@ -1,8 +1,16 @@
 # Project progress
 
-Last updated: **November 23, 2026**.
+Last updated: **December 8, 2026**.
 
 This document records implementation progress, remaining work, and development history for Connect NYC. GitHub and ZenHub remain the sources for requirements, assignments, and workflow status. Update this record as work progresses; preserve the dated archive below.
+
+## E01 extension — Explore nearby places
+
+Implemented locally on `boqing-nearby-poi`, based on develop `c5d6457`. A selected hotspot links to a nearby-places section with cafes, libraries, bookstores, galleries and museums, category/radius controls, a distance-sorted list, map selection, source links and directions. The hotspot's coordinates are the search origin; browser geolocation is not requested. Gallery and museum venues are covered; current exhibition schedules are outside this increment.
+
+An independent `places` table holds 4,082 OpenStreetMap objects from a documented December 7 snapshot. The public API reads MySQL; no runtime request to public Overpass is needed. Initial container startup seeds an empty catalog, while restarts preserve existing data. [Behavior and maintenance](NEARBY-PLACES.md) · [Data provenance](../data/places/README.md).
+
+Local implementation and validation do not change earlier Story estimates or issue closure. Next: review and release this branch through the team's normal PR/CI process, then verify the imported catalog and user journey on integration and production. No GitHub or ZenHub status was changed for this extension.
 
 ## Current testing-party handoff — November 23, 2026
 
@@ -59,7 +67,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 
 | Epic | Implementation status | Remaining scope |
 | --- | --- | --- |
-| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope merged; Epic closed. PR #85 adds map clustering to main. | Merge the manifest-aware asset-test repair, then verify CI and deployment of clustering. |
+| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope remains closed. The requested Explore nearby POI extension is implemented locally on `boqing-nearby-poi`; see the current handoff above. | Review/CI and deployed acceptance of the new POI extension; preserve existing discovery/profile regressions. |
 | [E02 — Account Registration & Access](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/2) | Accepted and closed in Week 6; production confirmed by Boqing on October 26 | Preserve account and permission regressions. |
 | [E03 — Rate & Review Hotspots](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/3) | Accepted and closed in Week 6, including helpful votes | Preserve rating/review ownership and moderation behavior. |
 | [E04 — Maintain Official Hotspot Data](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/4) | PR #54 merged; accepted and closed in Week 6 | Scheduled refresh and restoration remain outside the current increment. |
@@ -378,3 +386,13 @@ Three regression tests failed on Lin's original revision and passed after the re
 The distance query carries rounded coordinates in the results URL, which can appear in browser history and server access logs. Verify browser location on an HTTPS deployment before using it in the live presentation.
 
 The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_DEBUG=0` and manifest static files. Coverage reported 98% for the repository's configured measurement. Black, Flake8, the Django system check and the migration consistency check passed.
+
+
+### December 8, 2026 — Explore nearby places (E01 extension)
+
+- Added the independent `places` model, migration, idempotent snapshot importer and public `/api/hotspots/<id>/places/` endpoint. Queries combine indexed geographic bounds with exact distance filtering, validate categories and the 500/1000/2000 m radii, and cap results at the nearest 100.
+- Imported 4,082 real OpenStreetMap objects acquired on December 7, with query, checksum, attribution and coverage documentation. First startup seeds an empty catalog; `--if-empty` preserves it on restart. No per-user Overpass requests or new paid service are required.
+- Added Explore nearby to map previews and hotspot profiles. The English UI includes category/radius controls, linked map markers and cards, source dates, optional venue information, source/website links and walking-directions links from the hotspot. It distinguishes venue proximity, Wi-Fi coverage, listed hours and scheduled exhibitions.
+- All **401 Django tests passed on MySQL 8.4** with `DJANGO_DEBUG=0`, including 21 new POI tests. Black, Flake8, JavaScript syntax, Django system checks, migration consistency and whitespace checks passed. The real snapshot imported successfully, and initialization correctly skipped an existing catalog. A deliberate refresh aligned stored acquisition times with the final snapshot metadata.
+- An isolated DOM harness checked lazy loading, category/radius queries, stale-response suppression, selection, external-text/URL safety, tile-failure fallback, retry and empty states. Chrome verified map-preview navigation to the selected hotspot, category/radius changes, card-to-marker and marker-to-card selection, and a 390 px mobile layout. Bryant Park returned 73 places within 500 m, including 3 bookstores and 3 library records; 1 km included 6 bookstores and 10 gallery/museum venues.
+- Local demo: `http://localhost:8010/hotspots/1344/#explore-nearby`, isolated Compose project `connectnyc-poi`. Branch `boqing-nearby-poi` contains the implementation; PR/CI, integration/production deployment and workflow updates remain separate release steps.

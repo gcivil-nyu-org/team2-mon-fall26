@@ -42,6 +42,18 @@
         distance.textContent = hasDistance ? `${hotspot.distance_miles.toFixed(1)} mi from you` : "";
       }
       document.getElementById("preview-profile-link").href = hotspot.profile_url;
+      let nearbyLink = document.getElementById("preview-nearby-link");
+      if (!nearbyLink) {
+        nearbyLink = document.createElement("a");
+        nearbyLink.id = "preview-nearby-link";
+        nearbyLink.className = "text-link";
+        nearbyLink.textContent = "Explore nearby";
+        const nearbyRow = document.createElement("p");
+        nearbyRow.className = "section-description";
+        nearbyRow.append(nearbyLink);
+        document.getElementById("preview-profile-link").after(nearbyRow);
+      }
+      nearbyLink.href = `${hotspot.profile_url}#explore-nearby`;
       if (chooser) chooser.value = String(hotspot.id);
 
       const rating = document.getElementById("preview-rating");

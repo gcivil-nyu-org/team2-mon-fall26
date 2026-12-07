@@ -1,0 +1,12 @@
+{
+  "endpoint": "https://overpass-api.de/api/interpreter",
+  "method": "GET",
+  "retrieved_at_utc": "2026-12-07T19:40:19.580568+00:00",
+  "source_response_size_bytes": 1950543,
+  "source_response_sha256": "974eee91b2c84d62b55ac27ff1aef0168ff01c76a52506b487e9a3411548c00e",
+  "snapshot_size_bytes": 2267092,
+  "snapshot_sha256": "7cf8f26f87d8e8a107a9046957ad7375672ce8295b69752c7a7fbc2fe0d600e6",
+  "annotations": [
+    "Top-level acquired_at added from the recorded successful download time; JSON whitespace reformatted. All original Overpass fields and elements preserved."
+  ]
+}
