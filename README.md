@@ -39,6 +39,10 @@ The demo includes hotspot discovery, account access, hotspot reviews, administra
 
 The profile includes a small rating aggregation service for its dependency on US12 / #22 under E03; that story remains owned by Jiahao. US18 / #28 retains its E04 parent and is integrated into the E01 interface. Rating and review contributions (E03: create, edit, delete, helpful upvotes) are implemented. Implementation, issue closure and production acceptance are tracked separately in the progress record.
 
+## Plan with Agent (local preview)
+
+Open **`/agent/`** for an independent English chat and live map. A Pi-based service uses DeepSeek to call the existing Django discovery and POI tools; real location cards and map markers arrive as queries finish. The page supports stop, retry, source links and linked marker/card selection. Without a configured model key, it explicitly uses a limited **Search mode** backed by the same local records. See [Agent setup and boundaries](docs/AGENT.md) for the optional Compose service and private key configuration. Real DeepSeek tool calling and streamed recommendations have been verified locally; this increment has not been deployed to production.
+
 ## Upgrading existing review data
 
 Migration `reviews.0002` adds one-review-per-user-per-hotspot and helpful-vote constraints. It checks for legacy duplicate review pairs before changing the schema. If the check fails, back up and explicitly resolve those records before retrying `migrate`; the migration does not delete or combine user content automatically.
@@ -64,7 +68,9 @@ Suggested walkthrough:
 
 All viewing works without signing in. A profile directory remains available without JavaScript. Hotspots sharing coordinates remain distinct records and can be selected from the map popup or the chooser. If external map tiles cannot load, profile access and official data remain available.
 
-Search accepts provider names such as **City Tech** and the full name displayed for a hotspot. Map choices include the room or street location when available. A record number distinguishes choices that still have identical labels.
+Use **Nearby a place** to resolve an NYC landmark or address and find hotspots by distance. Auto radius starts at 500 m and expands up to 5 km when fewer than five matches are available; manually chosen radii remain hard limits. The page shows the origin and actual search radius. External lookup requires explicit setup; see [Location search](docs/LOCATION-SEARCH.md).
+
+**Keyword** search accepts provider names such as **City Tech** and the full name displayed for a hotspot. Existing keyword URLs retain their behavior. Map choices include the room or street location when available. A record number distinguishes choices that still have identical labels.
 
 ```sh
 # Rebuild after editing source files; the default demo does not bind-mount code.

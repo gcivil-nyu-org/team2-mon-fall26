@@ -1,0 +1,13 @@
+# Run the same supervised Django + internal Node image used by deployment.
+services:
+  web:
+    environment:
+      AGENT_ENABLED: "1"
+      AGENT_SERVICE_URL: http://127.0.0.1:8090
+      AGENT_SERVICE_TOKEN: ${AGENT_SERVICE_TOKEN:?Run python3 scripts/configure_agent.py first}
+      AGENT_READ_TIMEOUT: 75
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+    # The image entrypoint starts both processes, forwards signals and watches failures.
+    command: []

@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "forum.apps.ForumConfig",
     "notifications.apps.NotificationsConfig",
     "places.apps.PlacesConfig",
+    "concierge.apps.ConciergeConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -146,6 +147,28 @@ MAP_TILE_URL = os.environ.get(
     "MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 )
 MAP_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+# The optional Node runtime keeps model credentials outside the Django/browser API.
+AGENT_ENABLED = os.environ.get("AGENT_ENABLED", "0") == "1"
+if AGENT_ENABLED:
+    ALLOWED_HOSTS = list(dict.fromkeys([*ALLOWED_HOSTS, "127.0.0.1", "localhost"]))
+AGENT_SERVICE_URL = os.environ.get(
+    "AGENT_SERVICE_URL", "http://127.0.0.1:8090" if AGENT_ENABLED else ""
+).rstrip("/")
+AGENT_SERVICE_TOKEN = os.environ.get("AGENT_SERVICE_TOKEN", "")
+AGENT_CONNECT_TIMEOUT = 3
+AGENT_READ_TIMEOUT = 75
+# External location lookups require an explicit deployment opt-in. Queries are
+# submitted searches, never autocomplete; the shared database enforces caching
+# and provider-wide request pacing across web workers.
+GEOCODING_ENABLED = os.environ.get("GEOCODING_ENABLED", "0") == "1"
+GEOCODING_URL = os.environ.get(
+    "GEOCODING_URL", "https://nominatim.openstreetmap.org/search"
+)
+GEOCODING_USER_AGENT = os.environ.get(
+    "GEOCODING_USER_AGENT",
+    "ConnectNYC/1.0 (https://github.com/gcivil-nyu-org/team2-mon-fall26)",
+)
+GEOCODING_TIMEOUT = 5
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 # Send the origin on cross-origin tile requests, as required by the tile provider.

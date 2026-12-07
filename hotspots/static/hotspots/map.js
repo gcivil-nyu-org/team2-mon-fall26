@@ -8,6 +8,8 @@
   const profileOnly = mapElement.dataset.profileOnly === "true";
   const parsed = JSON.parse(dataElement.textContent);
   const hotspots = (Array.isArray(parsed) ? parsed : [parsed]).filter(Boolean);
+  const originElement = document.getElementById("search-origin");
+  const searchOrigin = originElement ? JSON.parse(originElement.textContent) : null;
   const chooser = document.getElementById("hotspot-select");
   const notice = document.getElementById("map-notice");
   const markers = new Map();
@@ -39,7 +41,9 @@
       if (distance) {
         const hasDistance = typeof hotspot.distance_miles === "number";
         distance.hidden = !hasDistance;
-        distance.textContent = hasDistance ? `${hotspot.distance_miles.toFixed(1)} mi from you` : "";
+        distance.textContent = hasDistance ? searchOrigin
+          ? `${hotspot.distance_m < 1000 ? `${hotspot.distance_m} m` : `${(hotspot.distance_m / 1000).toFixed(1)} km`} from the search center`
+          : `${hotspot.distance_miles.toFixed(1)} mi from you` : "";
       }
       document.getElementById("preview-profile-link").href = hotspot.profile_url;
       let nearbyLink = document.getElementById("preview-nearby-link");
@@ -191,6 +195,20 @@
   }
 
   const uniqueMarkers = [...new Set(markers.values())];
+  let searchCircle;
+  if (!profileOnly && searchOrigin) {
+    const latitude = Number(searchOrigin.latitude);
+    const longitude = Number(searchOrigin.longitude);
+    const radius = Number(searchOrigin.radius_m);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude) && Number.isFinite(radius) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && radius > 0 && radius <= 10000) {
+      const point = [latitude, longitude];
+      const centerIcon = L.divIcon({ className: "search-origin-icon", html: '<span class="search-origin-pin"></span>', iconSize: [20, 20], iconAnchor: [10, 10] });
+      const label = document.createElement("strong");
+      label.textContent = `Search center: ${searchOrigin.label || searchOrigin.name}`;
+      L.marker(point, { icon: centerIcon, title: label.textContent, alt: label.textContent, zIndexOffset: 1000 }).bindPopup(label).addTo(map);
+      searchCircle = L.circle(point, { radius, color: "#075adb", weight: 1.5, fillOpacity: 0.06, interactive: false }).addTo(map);
+    }
+  }
   // "Near me": show the visitor's location and frame it with the closest hotspots.
   const near = (mapElement.dataset.near || "").split(",").map(Number);
   const hasNear = !profileOnly && near.length === 2 && near.every(Number.isFinite);
@@ -207,7 +225,9 @@
         .slice(0, 5)
         .map((hotspot) => [Number(hotspot.latitude), Number(hotspot.longitude)])
     : [];
-  if (hasNear && nearestPoints.length) {
+  if (searchCircle) {
+    map.fitBounds(searchCircle.getBounds(), { padding: [30, 30], maxZoom: 16 });
+  } else if (hasNear && nearestPoints.length) {
     map.fitBounds(L.latLngBounds([near, ...nearestPoints]), { padding: [45, 45], maxZoom: 16 });
   } else if (uniqueMarkers.length === 1) {
     map.setView(uniqueMarkers[0].getLatLng(), 15);
