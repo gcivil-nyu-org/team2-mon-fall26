@@ -64,7 +64,9 @@ Suggested walkthrough:
 
 All viewing works without signing in. A profile directory remains available without JavaScript. Hotspots sharing coordinates remain distinct records and can be selected from the map popup or the chooser. If external map tiles cannot load, profile access and official data remain available.
 
-Search accepts provider names such as **City Tech** and the full name displayed for a hotspot. Map choices include the room or street location when available. A record number distinguishes choices that still have identical labels.
+Use **Nearby a place** to resolve an NYC landmark or address and find hotspots nearest first. Auto radius starts at 500 m and expands up to 5 km when fewer than five matches are available; manually chosen radii remain hard limits. The page shows the origin and actual search radius. External lookup requires explicit setup; see [Location search](docs/LOCATION-SEARCH.md).
+
+**Keyword** search accepts provider names such as **City Tech** and the full name displayed for a hotspot. Existing keyword URLs retain their behavior. Map choices include the room or street location when available. A record number distinguishes choices that still have identical labels.
 
 ```sh
 # Rebuild after editing source files; the default demo does not bind-mount code.

@@ -38,9 +38,18 @@ MAX_QUERY_LENGTH = 100
 def read_params(params):
     """Return the cleaned search/filter values from a QueryDict, blanks removed."""
     values = {}
+    mode = params.get("mode", "").strip()
+    if mode in ("nearby", "keyword"):
+        values["mode"] = mode
     query = " ".join(params.get("q", "").split())[:MAX_QUERY_LENGTH]
     if query:
         values["q"] = query
+    if mode == "nearby":
+        radius = params.get("radius", "auto").strip()
+        values["radius"] = radius or "auto"
+        candidate = params.get("location_id", "").strip()
+        if candidate and query:
+            values["location_id"] = candidate[:1024]
     for name in FILTERS:
         value = params.get(name, "").strip()
         if value:
@@ -64,7 +73,7 @@ def read_params(params):
     # "Near me": the visitor's location, rounded to about 10 m. Like sort, it only
     # orders results and adds distances; it never narrows them.
     near = parse_near(params.get("near", ""))
-    if near:
+    if near and mode != "nearby":
         values["near"] = f"{near[0]:.4f},{near[1]:.4f}"
     return values
 
@@ -72,7 +81,7 @@ def read_params(params):
 def apply_filters(queryset, values):
     """Narrow a Hotspot queryset with the values returned by read_params."""
     query = values.get("q")
-    if query:
+    if query and values.get("mode") != "nearby":
         # Each word must appear in at least one location field, so
         # "bryant park" and "park bryant" both find Bryant Park.
         for word in query.replace(" — ", " ").split():
@@ -129,7 +138,13 @@ def active_filter_chips(values, base_url):
         if name not in values:
             continue
         remaining = {key: value for key, value in values.items() if key != name}
-        label = "Search" if name == "q" else FILTERS[name][1]
+        if name == "q" and values.get("mode") == "nearby":
+            remaining.pop("location_id", None)
+        label = (
+            ("Nearby" if values.get("mode") == "nearby" else "Search")
+            if name == "q"
+            else FILTERS[name][1]
+        )
         chips.append(
             {
                 "name": name,

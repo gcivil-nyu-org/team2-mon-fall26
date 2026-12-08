@@ -146,6 +146,18 @@ MAP_TILE_URL = os.environ.get(
     "MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 )
 MAP_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+# External location lookups require an explicit deployment opt-in. Queries are
+# submitted searches, never autocomplete; the shared database enforces caching
+# and provider-wide request pacing across web workers.
+GEOCODING_ENABLED = os.environ.get("GEOCODING_ENABLED", "0") == "1"
+GEOCODING_URL = os.environ.get(
+    "GEOCODING_URL", "https://nominatim.openstreetmap.org/search"
+)
+GEOCODING_USER_AGENT = os.environ.get(
+    "GEOCODING_USER_AGENT",
+    "ConnectNYC/1.0 (https://github.com/gcivil-nyu-org/team2-mon-fall26)",
+)
+GEOCODING_TIMEOUT = 5
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 # Send the origin on cross-origin tile requests, as required by the tile provider.
