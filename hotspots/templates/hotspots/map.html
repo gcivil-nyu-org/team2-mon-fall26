@@ -13,7 +13,6 @@
 {% block content %}
   <section class="page-intro" aria-labelledby="page-title">
     <div><h1 id="page-title">Find a Wi-Fi hotspot</h1><p>Explore the city. Find a place to connect.</p></div>
-    {% if demo_mode %}<span class="demo-badge"><span class="status-dot" aria-hidden="true"></span>Demo dataset</span>{% endif %}
   </section>
 
   {% if total_count %}
@@ -143,7 +142,7 @@
           <div><dt>Access</dt><dd id="preview-access">{{ first.access_type|default:"Not provided" }}</dd></div>
           <div><dt>Network name</dt><dd id="preview-ssid">{{ first.ssid|default:"Not provided" }}</dd></div>
         </dl>
-        <div class="preview-community js-only" id="preview-community"><div class="community-label">Community ratings</div><p id="preview-rating"></p><span id="preview-demo-label" class="demo-note" hidden>Sample ratings for this demo</span></div>
+        <div class="preview-community js-only" id="preview-community"><div class="community-label">Community ratings</div><p id="preview-rating"></p></div>
         <div class="availability-note"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="6" r="1" fill="currentColor"/></svg><p>Current availability is unknown.<br><span>This is a recorded location, not a live connection status.</span></p></div>
         <a id="preview-profile-link" class="button button-primary" href="{{ first.profile_url }}">View hotspot profile <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         {% endwith %}
@@ -153,7 +152,7 @@
       </aside>
     </div>
   </section>
-  <div class="dataset-note"><span class="source-badge official-badge">NYC Open Data</span><p>{% if demo_mode %}This demo shows a {{ total_count }}-record sample of official hotspot locations. {% endif %}Location information comes from the NYC Open Data hotspot dataset. Open a profile to see its source dates.</p></div>
+  <div class="dataset-note"><span class="source-badge official-badge">NYC Open Data</span><p>Location information comes from the NYC Open Data hotspot dataset. Open a profile to see its source dates.</p></div>
   {% if hotspot_count %}<details class="hotspot-directory"{% if search_origin %} open{% endif %}>
     <summary>{% if is_filtered %}Browse {{ hotspot_count }} matching hotspot profile{{ hotspot_count|pluralize }}{% else %}Browse all {{ hotspot_count }} hotspot profiles{% endif %}</summary>
     <ul>{% for hotspot in map_data %}<li><a href="{{ hotspot.profile_url }}"><span>{{ hotspot.choice_label }}</span><span>{% if search_origin %}{{ hotspot.distance_m }} m · {% elif hotspot.distance_miles is not None %}{{ hotspot.distance_miles|floatformat:1 }} mi · {% endif %}{{ hotspot.provider|default:"Provider not provided" }} · Record {{ hotspot.id }}</span></a></li>{% endfor %}</ul>
