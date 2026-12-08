@@ -21,6 +21,7 @@ class Hotspot(models.Model):
     latitude = models.DecimalField(
         max_digits=16,
         decimal_places=12,
+        db_index=True,
         validators=[
             MinValueValidator(Decimal("-90")),
             MaxValueValidator(Decimal("90")),
@@ -29,6 +30,7 @@ class Hotspot(models.Model):
     longitude = models.DecimalField(
         max_digits=16,
         decimal_places=12,
+        db_index=True,
         validators=[
             MinValueValidator(Decimal("-180")),
             MaxValueValidator(Decimal("180")),
@@ -109,3 +111,20 @@ class HotspotFollow(models.Model):
             )
         ]
         ordering = ["-created_at"]
+
+
+class GeocodeCache(models.Model):
+    """Bounded public place candidates shared across web workers."""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    query = models.CharField(max_length=100)
+    candidates = models.JSONField(default=list)
+    status = models.CharField(max_length=24, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class GeocoderThrottle(models.Model):
+    """One database lock and cooldown per configured geocoding provider."""
+
+    provider_key = models.CharField(max_length=64, primary_key=True)
+    next_request_at = models.DateTimeField(null=True)

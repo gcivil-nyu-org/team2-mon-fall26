@@ -4,13 +4,21 @@ Last updated: **December 8, 2026**.
 
 This document records implementation progress, remaining work, and development history for Connect NYC. GitHub and ZenHub remain the sources for requirements, assignments, and workflow status. Update this record as work progresses; preserve the dated archive below.
 
+## E01 extension — Search near a place
+
+The **Nearby a place** search is implemented in develop through [PR #119](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/119), and Boqing confirmed integration acceptance on December 8. The `release/place-search` branch prepares this feature for a separate promotion to main from `7448a8b`. The Agent interface and runtime remain on develop.
+
+A submitted NYC landmark or address becomes a verified search origin. Results use distance filtering and nearest-first ordering while retaining borough, neighborhood, provider and access-type filters. Auto radius expands from 500 m to at most 5 km toward five matches; explicit radii from 500 m to 10 km stay fixed. Ambiguous locations require a choice, broad streets need a more specific location, and existing keyword links retain their behavior. [Configuration and behavior](LOCATION-SEARCH.md).
+
+The independent release passed 436 tests on isolated MySQL 8.4 with 99% coverage under the existing `--source=.` scope (tests and migrations included). Black, Flake8, Django system/migration checks and JavaScript syntax checks passed. Next: complete PR review and CI, merge to main, confirm production geocoding settings, then verify production search. Integration acceptance does not by itself establish production deployment. Original Story estimates and issue closure are unchanged.
+
 ## E01 extension — Explore nearby places
 
-Implemented locally on `boqing-nearby-poi`, based on develop `c5d6457`. A selected hotspot links to a nearby-places section with cafes, libraries, bookstores, galleries and museums, category/radius controls, a distance-sorted list, map selection, source links and directions. The hotspot's coordinates are the search origin; browser geolocation is not requested. Gallery and museum venues are covered; current exhibition schedules are outside this increment.
+Merged into main through [PR #118](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/118) at `7448a8b`, following the develop merge in [PR #116](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/116). A selected hotspot links to a nearby-places section with cafes, libraries, bookstores, galleries and museums, category/radius controls, a distance-sorted list, map selection, source links and directions. The hotspot's coordinates are the search origin; browser geolocation is not requested. Gallery and museum venues are covered; current exhibition schedules are outside this increment.
 
 An independent `places` table holds 4,082 OpenStreetMap objects from a documented December 7 snapshot. The public API reads MySQL; no runtime request to public Overpass is needed. Initial container startup seeds an empty catalog, while restarts preserve existing data. [Behavior and maintenance](NEARBY-PLACES.md) · [Data provenance](../data/places/README.md).
 
-Local implementation and validation do not change earlier Story estimates or issue closure. Next: review and release this branch through the team's normal PR/CI process, then verify the imported catalog and user journey on integration and production. No GitHub or ZenHub status was changed for this extension.
+The POI release is already in main; the new place-to-Wi-Fi search is a separate release above. Historical implementation and validation entries remain in the archive. These extensions do not change earlier Story estimates or issue closure.
 
 ## Current testing-party handoff — November 23, 2026
 
@@ -67,7 +75,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 
 | Epic | Implementation status | Remaining scope |
 | --- | --- | --- |
-| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope remains closed. The requested Explore nearby POI extension is implemented locally on `boqing-nearby-poi`; see the current handoff above. | Review/CI and deployed acceptance of the new POI extension; preserve existing discovery/profile regressions. |
+| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope remains closed. Explore nearby POIs merged to main in #118. Nearby a place search is implemented in develop and accepted on integration by Boqing. | Complete the separate place-search release to main and production verification; preserve existing discovery/profile regressions. |
 | [E02 — Account Registration & Access](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/2) | Accepted and closed in Week 6; production confirmed by Boqing on October 26 | Preserve account and permission regressions. |
 | [E03 — Rate & Review Hotspots](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/3) | Accepted and closed in Week 6, including helpful votes | Preserve rating/review ownership and moderation behavior. |
 | [E04 — Maintain Official Hotspot Data](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/4) | PR #54 merged; accepted and closed in Week 6 | Scheduled refresh and restoration remain outside the current increment. |
@@ -85,7 +93,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 | Story | Owner | Status and remaining work |
 | --- | --- | --- |
 | [US01 / #8 — Interactive map](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/8) | Boqing | Implemented. Official markers, matching preview/profile links, distinct selection for shared coordinates, and clustering promoted in PR #85. Map choices now include room or street descriptions and use a record ID for identical locations (#98). |
-| [US02 / #9 — Location search](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/9) | Jiahao | Merged in PR #48. Free-text `q` search matches each word across name, provider, address/description, neighborhood, borough and ZIP (#94). Matching markers only, "X of Y hotspots match" count, and a separate no-match message. |
+| [US02 / #9 — Location search](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/9) | Jiahao | Existing keyword search remains merged and unchanged for legacy URLs. The Nearby a place extension resolves an NYC origin and finds surrounding hotspots by distance, with adaptive or explicit radius and combined filters. Integration acceptance confirmed by Boqing; independent main promotion and production verification pending. |
 | [US03 / #10 — Borough/neighborhood filters](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/10) | Jiahao | Merged in PR #48. `borough` and `neighborhood` (2010 NTA name, grouped by borough) filters; each can be selected, changed, or removed with its chip or "Clear all". The selected borough scopes the neighborhood choices on the map. The map and API clear a known neighborhood from a different borough (#89, #93, #102). |
 | [US04 / #11 — Provider filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/11) | Jiahao | Merged in PR #48. `provider` filter using the same select/change/remove behavior. |
 | [US05 / #12 — Hotspot-type filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/12) | Jiahao | Merged in PR #48 against the official `type` field (`access_type`: Free, Limited Free, Partner Site), labelled "Access type". Team to confirm whether a grouped `location_type` filter is also wanted. |
@@ -403,3 +411,12 @@ The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_
 - Added 5 km and 10 km choices alongside 500 m, 1 km and 2 km. Updated API validation, empty-result map zoom defaults, UI and setup documentation. The nearest-100 cap and full matching count remain visible for broad searches.
 - All 22 POI tests passed on isolated MySQL, including a new regression for the exact 5 km and 10 km boundaries with category filtering. Black, Flake8, JavaScript syntax and whitespace checks passed. The local demo was rebuilt; the profile renders both new options and live API checks returned 1,763 matches at 5 km and 2,949 at 10 km around Bryant Park, each showing the nearest 100.
 - Stored in local branch `boqing-nearby-poi`. No additional service concepts were implemented, and no production or GitHub/ZenHub workflow state changed.
+
+### December 8, 2026 — Independent place-search release
+
+- Boqing confirmed integration acceptance of the new place-based Wi-Fi search from develop `f377a6e` and authorized a separate main promotion. Prepared `release/place-search` from main `7448a8b`; Agent pages, model configuration and Node runtime remain on develop.
+- The release carries geocoding/cache/throttle services, indexed coordinate queries, adaptive and explicit-radius search, ordinary map/API integration and the related migrations. Existing POI browsing and keyword URLs remain supported.
+- Updated README, location-search setup and the E01/US02 progress record. Production uses the `GEOCODING_*` environment settings; no model API key is required.
+- The isolated Python-only release passed all 436 Django tests on MySQL 8.4 (92.314 seconds), with 99% coverage (7,732 statements, 111 missed; tests and migrations included). Black, Flake8, Django system and migration consistency checks, JavaScript syntax, whitespace and credential scans passed.
+- Smoke checks on the release build resolved Empire State Building and returned nine sample-catalog hotspots within the auto-expanded 5 km radius, with Bryant Park nearest at 628 m. Legacy City Tech keyword search still returned both sample records. The map includes Nearby a place and no Agent link. These counts describe the bundled local sample, not the production catalog.
+- PR review/CI, merge and production verification remain pending. The local AWS login has expired, so production `GEOCODING_*` settings could not be confirmed; no production deployment is claimed.
