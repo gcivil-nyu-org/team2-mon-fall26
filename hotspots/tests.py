@@ -527,9 +527,10 @@ class SearchAndFilterTests(TestCase):
         self.assertEqual(response.context["total_count"], 4)
         self.assertContains(response, "<strong>2</strong> of 4 hotspots match")
         with override_settings(DEMO_MODE=True):
-            self.assertContains(
+            # The page no longer labels itself as a demo or a sample.
+            self.assertNotContains(
                 self.client.get(reverse("hotspots:map"), {"borough": "Brooklyn"}),
-                "4-record sample",
+                "record sample",
             )
 
     def test_api_echoes_applied_filters(self):

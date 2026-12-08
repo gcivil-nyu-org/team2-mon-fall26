@@ -75,7 +75,6 @@
       } else {
         rating.textContent = "No ratings yet";
       }
-      document.getElementById("preview-demo-label").hidden = !hotspot.has_demo_reviews;
     }
 
     if (selectedMarker?.getElement()) selectedMarker.getElement().classList.remove("is-selected");

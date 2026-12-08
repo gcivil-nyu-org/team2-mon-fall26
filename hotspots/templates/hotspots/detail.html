@@ -19,7 +19,6 @@
     {% else %}
       <a class="button button-primary" href="{% url 'accounts:login' %}?next={{ hotspot.get_absolute_url|urlencode }}">Log in to follow hotspot</a>
     {% endif %}
-    {% if demo_mode %}<span class="demo-badge"><span class="status-dot" aria-hidden="true"></span>Demo dataset</span>{% endif %}
   </section>
 
   <section class="official-section" aria-labelledby="official-title">
@@ -50,10 +49,9 @@
     <div class="section-heading"><h2 id="community-title">Hotspot Reviews</h2><span class="source-badge community-badge">Community feedback</span></div>
     <p class="section-description">Ratings and written reviews are separate from official location data.</p>
     {% include "hotspots/_contribute.html" %}
-    {% if rating_summary.has_demo_reviews %}<div class="demo-review-notice"><strong>Demo content</strong><span>Sample ratings and reviews illustrate this page. They are not verified reports from visitors.</span></div>{% endif %}
     <div class="community-layout">
       <aside class="rating-summary" aria-label="Average community rating">
-        {% if rating_summary.count %}<div class="rating-total"><span class="star" aria-hidden="true">★</span><strong>{{ rating_summary.average|floatformat:1 }}</strong><span>/ 5</span></div><p>{{ rating_summary.count }} rating{{ rating_summary.count|pluralize }}</p><span class="review-total">{{ rating_summary.review_count }} written review{{ rating_summary.review_count|pluralize }}</span>{% if rating_summary.has_demo_reviews %}<span class="demo-note">Includes demo ratings</span>{% endif %}
+        {% if rating_summary.count %}<div class="rating-total"><span class="star" aria-hidden="true">★</span><strong>{{ rating_summary.average|floatformat:1 }}</strong><span>/ 5</span></div><p>{{ rating_summary.count }} rating{{ rating_summary.count|pluralize }}</p><span class="review-total">{{ rating_summary.review_count }} written review{{ rating_summary.review_count|pluralize }}</span>
         {% else %}<div class="no-rating-stars" aria-hidden="true">☆☆☆☆☆</div><h3>No ratings yet</h3><p>This hotspot has no community ratings.</p>{% endif %}
       </aside>
       <div class="review-list">
