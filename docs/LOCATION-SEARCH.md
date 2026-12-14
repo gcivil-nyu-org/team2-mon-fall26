@@ -23,6 +23,8 @@ GEOCODING_URL=https://nominatim.openstreetmap.org/search
 GEOCODING_USER_AGENT=ConnectNYC/1.0 (https://github.com/gcivil-nyu-org/team2-mon-fall26)
 ```
 
+For production, set these values in the Elastic Beanstalk environment properties; a local `.env` file does not configure the deployed environment. `GEOCODING_ENABLED` must be the literal value `1`. Ordinary place search runs in Django with MySQL and needs no model API key or Node runtime.
+
 The URL is configurable so a compatible hosted or self-hosted service can replace the default provider without a code change. The provider must support Nominatim's JSON search response. Local exact catalog locations and cached resolutions are reused.
 
 The public [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) limits the whole application to at most one request per second, requires identification and attribution, and prohibits autocomplete and systematic downloads. Enable it only after reviewing that policy. This implementation sends submitted searches, never per-keystroke requests. OpenStreetMap attribution and source links accompany the location results. It does not download POIs through geocoding; nearby venues continue to use the separately imported OSM snapshot.

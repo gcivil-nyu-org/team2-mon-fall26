@@ -299,6 +299,20 @@ class GeocodingTests(TestCase):
         self.assertEqual(throttled.status_code, 429)
         self.assertGreaterEqual(int(throttled["Retry-After"]), 29)
 
+    def test_map_api_exposes_failures_without_empty_success(self):
+        endpoint = reverse("hotspots:data")
+        with patch("hotspots.geocoding.requests.get", side_effect=requests.Timeout):
+            unavailable = self.client.get(
+                endpoint, {"mode": "nearby", "q": "Empire State Building"}
+            )
+            throttled = self.client.get(
+                endpoint, {"mode": "nearby", "q": "Another Place"}
+            )
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(unavailable.json()["location"]["status"], "unavailable")
+        self.assertEqual(throttled.status_code, 429)
+        self.assertGreaterEqual(int(throttled["Retry-After"]), 29)
+
 
 @override_settings(
     GEOCODING_ENABLED=True, GEOCODING_URL="https://nominatim.openstreetmap.org/search"
