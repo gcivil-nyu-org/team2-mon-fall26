@@ -2,6 +2,7 @@ import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { runAgent } from './runtime.js';
+import { RADII, categories } from './backend.js';
 
 export function readConfig(env = process.env) {
   const config = {
@@ -33,7 +34,18 @@ export function validateRequest(body) {
   const history = body.history ?? [];
   const context = body.context ?? {};
   if (!Array.isArray(history) || history.length > 12 || history.some(item => !only(item, ['role', 'content']) || !['user', 'assistant'].includes(item.role) || !content(item.content))) throw new Error('History must contain at most 12 user or assistant messages of 1–2000 characters.');
-  if (!only(context, ['hotspot_id']) || ('hotspot_id' in context && (!Number.isSafeInteger(context.hotspot_id) || context.hotspot_id < 1))) throw new Error('Context may contain only a positive hotspot_id.');
+  if (!only(context, ['hotspot_id', 'location_choice', 'previous_search']) || ('hotspot_id' in context && (!Number.isSafeInteger(context.hotspot_id) || context.hotspot_id < 1))) throw new Error('Invalid search context.');
+  for (const key of ['location_choice', 'previous_search']) {
+    if (!(key in context)) continue;
+    const choice = context[key];
+    const fields = ['query', 'candidate_id'];
+    if (key === 'previous_search') fields.push('radius_m', 'category');
+    if (!only(choice, fields) || !content(choice.query) || choice.query.length > 100
+      || typeof choice.candidate_id !== 'string' || !/^(?:(?:place|hotspot):[0-9]{1,19}|geo:[a-f0-9]{64}:[0-4]|crossing:[a-f0-9]{16})$/.test(choice.candidate_id)
+      || ('radius_m' in choice && !RADII.includes(choice.radius_m))
+      || ('category' in choice && (choice.category === 'all' || !categories.includes(choice.category)))
+      || !history.some(item => item.role === 'user')) throw new Error('Choose a location from your previous search.');
+  }
   return { message: body.message.trim(), history, context };
 }
 

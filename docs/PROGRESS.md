@@ -1,23 +1,26 @@
 # Project progress
 
-Last updated: **December 8, 2026**.
+Last updated: **December 14, 2026**.
 
 This document records implementation progress, remaining work, and development history for Connect NYC. GitHub and ZenHub remain the sources for requirements, assignments, and workflow status. Update this record as work progresses; preserve the dated archive below.
 
 ## E01 extension — Agent discovery
 
-Implemented locally on `boqing-city-agent`, which includes the nearby-places branch. `/agent/` provides an independent English conversation and live map. A Pi Agent Core service is configured for DeepSeek and calls four bounded, read-only Django tools. Tool results immediately render source-backed hotspot and venue cards; the page supports stop, retry and responsive layouts. Existing hotspot profiles can pass their hotspot as context.
+**December 14 integration candidate.** The Agent separates its opening sentence, live search activity and streamed answer. Follow-ups reuse the selected location and explicit radius until the user changes them. The shared resolver recognizes qualified landmarks, numbered venue addresses, street intersections and library branches. See the [Agent guide](AGENT.md) and [location search guide](LOCATION-SEARCH.md). The changes on `fix/agent-location-turns` target `develop` for integration testing.
 
-All 426 Django tests and 21 Node tests passed. Browser acceptance verified real local search, map/card selection, attribution and the narrow layout. The Pi loop was tested with a mocked provider stream and then with a real DeepSeek request: it resolved Bryant Park, searched hotspots, read the profile, queried nearby bookstores and streamed an English recommendation. The API key is saved only in the ignored local `.env` with mode 0600. Release review and production deployment remain outstanding. [Setup and behavior](AGENT.md).
+The first implementation used `boqing-city-agent` and included nearby places. `/agent/` provides an independent English conversation and live map. A Pi Agent Core service is configured for DeepSeek and calls four bounded, read-only Django tools. Tool results immediately render source-backed hotspot and venue cards; the page supports stop, retry and responsive layouts. Existing hotspot profiles can pass their hotspot as context.
 
-The development increment now also includes shared place geocoding, cached location choices, adaptive nearby search and a single deployable Django/Node image. All **463 Django tests passed on MySQL with 99% coverage** and **34 Node tests passed inside the deployment image**. The Node suite covers the supervised image lifecycle and retains resolved origins/distances when enriching results. [Development PR #119](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/119) targets `develop`; independent approval, CI and AWS integration activation remain release steps; the default AWS CLI login was expired when checked. See [Location search](LOCATION-SEARCH.md) and [Agent activation](AGENT.md#dev-environment-activation).
+All 426 Django tests and 21 Node tests passed. Browser acceptance verified real local search, map/card selection, attribution and the narrow layout. The Pi loop was tested with a mocked provider stream and then with a real DeepSeek request: it resolved Bryant Park, searched hotspots, read the profile, queried nearby bookstores and streamed an English recommendation. The API key is saved only in the ignored local `.env` with mode 0600. [Setup and behavior](AGENT.md).
+
+The shared Agent and place search reached develop through [PR #119](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/119). [PR #124](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/124) reconciled the separate place-search release. [PR #125](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/125) merged develop into main. See [Agent activation](AGENT.md#dev-environment-activation) for environment settings.
+
 ## E01 extension — Search near a place
 
-The **Nearby a place** search is implemented in develop through [PR #119](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/119), and Boqing confirmed integration acceptance on December 8. The `release/place-search` branch prepares this feature for a separate promotion to main from `7448a8b`. The Agent interface and runtime remain on develop.
+The team accepted **Nearby a place** on integration on December 8. [PR #122](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/122) released it to main independently of the Agent.
 
 A submitted NYC landmark or address becomes a verified search origin. Results use distance filtering and nearest-first ordering while retaining borough, neighborhood, provider and access-type filters. Auto radius expands from 500 m to at most 5 km toward five matches; explicit radii from 500 m to 10 km stay fixed. Ambiguous locations require a choice, broad streets need a more specific location, and existing keyword links retain their behavior. [Configuration and behavior](LOCATION-SEARCH.md).
 
-The independent release passed 436 tests on isolated MySQL 8.4 with 99% coverage under the existing `--source=.` scope (tests and migrations included). Black, Flake8, Django system/migration checks and JavaScript syntax checks passed. Next: complete PR review and CI, merge to main, confirm production geocoding settings, then verify production search. Integration acceptance does not by itself establish production deployment. Original Story estimates and issue closure are unchanged.
+The independent release passed 436 tests on isolated MySQL 8.4 with 99% coverage under the existing `--source=.` scope (tests and migrations included). Black, Flake8, Django system/migration checks and JavaScript syntax checks passed. The team subsequently verified the production release. Original Story estimates and issue closure are unchanged.
 
 ## E01 extension — Explore nearby places
 
@@ -25,7 +28,7 @@ Merged into main through [PR #118](https://github.com/gcivil-nyu-org/team2-mon-f
 
 An independent `places` table holds 4,082 OpenStreetMap objects from a documented December 7 snapshot. The public API reads MySQL; no runtime request to public Overpass is needed. Initial container startup seeds an empty catalog, while restarts preserve existing data. [Behavior and maintenance](NEARBY-PLACES.md) · [Data provenance](../data/places/README.md).
 
-The POI release is already in main; the new place-to-Wi-Fi search is a separate release above. Historical implementation and validation entries remain in the archive. These extensions do not change earlier Story estimates or issue closure.
+The release included the testing-party fixes from #111 and #112. Story estimates and earlier issue closures are unchanged.
 
 ## Current testing-party handoff — November 23, 2026
 
@@ -82,7 +85,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 
 | Epic | Implementation status | Remaining scope |
 | --- | --- | --- |
-| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Existing scope remains closed. Explore nearby POIs merged to main in #118. Nearby a place search is implemented in develop and accepted on integration by Boqing. The Agent page and runtime remain on develop (#119). | Complete the separate place-search release to main and production verification; preserve existing discovery/profile regressions. |
+| [E01 — Finding a Wi-Fi Hotspot](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/1) | Original scope remains closed. POI and place search reached main through #118 and #122. Agent reached develop in #119 and main in #125. Search and follow-up fixes are ready for integration review. | Review the new branch for develop, apply `places.0002` and check the search flows on integration. |
 | [E02 — Account Registration & Access](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/2) | Accepted and closed in Week 6; production confirmed by Boqing on October 26 | Preserve account and permission regressions. |
 | [E03 — Rate & Review Hotspots](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/3) | Accepted and closed in Week 6, including helpful votes | Preserve rating/review ownership and moderation behavior. |
 | [E04 — Maintain Official Hotspot Data](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/4) | PR #54 merged; accepted and closed in Week 6 | Scheduled refresh and restoration remain outside the current increment. |
@@ -100,7 +103,7 @@ E04 administrator import/list/edit/retirement (US16–US17, Boqing) is implement
 | Story | Owner | Status and remaining work |
 | --- | --- | --- |
 | [US01 / #8 — Interactive map](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/8) | Boqing | Implemented. Official markers, matching preview/profile links, distinct selection for shared coordinates, and clustering promoted in PR #85. Map choices now include room or street descriptions and use a record ID for identical locations (#98). |
-| [US02 / #9 — Location search](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/9) | Jiahao | Merged in PR #48. Free-text `q` search matches each word across name, provider, address/description, neighborhood, borough and ZIP (#94). Matching markers only, "X of Y hotspots match" count, and a separate no-match message. Keyword URLs remain unchanged. The Nearby a place extension resolves an NYC origin and finds surrounding hotspots by distance, with adaptive or explicit radius and combined filters. Integration acceptance confirmed by Boqing; independent main promotion and production verification pending. |
+| [US02 / #9 — Location search](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/9) | Jiahao | Merged in PR #48. Free-text `q` search matches each word across name, provider, address/description, neighborhood, borough and ZIP (#94). Matching markers only, "X of Y hotspots match" count, and a separate no-match message. Existing keyword URLs remain supported. Nearby-place search uses verified origins with adaptive or explicit radii. December 14 local changes cover qualified landmarks, numbered addresses, street pairs, library choices and follow-up searches. Original Story ownership and points are unchanged. |
 | [US03 / #10 — Borough/neighborhood filters](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/10) | Jiahao | Merged in PR #48. `borough` and `neighborhood` (2010 NTA name, grouped by borough) filters; each can be selected, changed, or removed with its chip or "Clear all". The selected borough scopes the neighborhood choices on the map. The map and API clear a known neighborhood from a different borough (#89, #93, #102). |
 | [US04 / #11 — Provider filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/11) | Jiahao | Merged in PR #48. `provider` filter using the same select/change/remove behavior. |
 | [US05 / #12 — Hotspot-type filter](https://github.com/gcivil-nyu-org/team2-mon-fall26/issues/12) | Jiahao | Merged in PR #48 against the official `type` field (`access_type`: Free, Limited Free, Partner Site), labelled "Access type". Team to confirm whether a grouped `location_type` filter is also wanted. |
@@ -446,6 +449,7 @@ The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_
 - Replaced moving-head production PR #117 with fixed POI release [#118](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/118) at `release/nearby-poi` / `2d0b432`. This keeps the new Agent/search increment targeted to develop. No production activation, Story point changes or ZenHub closure is claimed. The default AWS login needs refreshing before integration settings and deployed acceptance can be checked.
 
 - Published the Agent/shared-search increment as [PR #119](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/119), `boqing-city-agent` to `develop`. The implementation head was `b802a1a`; this documentation update records the created PR. Required independent approval and live dev activation remain pending.
+
 ### December 8, 2026 — Independent place-search release
 
 - Boqing confirmed integration acceptance of the new place-based Wi-Fi search from develop `f377a6e` and authorized a separate main promotion. Prepared `release/place-search` from main `7448a8b`; Agent pages, model configuration and Node runtime remain on develop.
@@ -454,3 +458,34 @@ The updated suite passed all 354 tests on MySQL 8.4 with `DEMO_MODE=0`, `DJANGO_
 - The isolated Python-only release passed all 436 Django tests on MySQL 8.4 (92.314 seconds), with 99% coverage (7,732 statements, 111 missed; tests and migrations included). Black, Flake8, Django system and migration consistency checks, JavaScript syntax, whitespace and credential scans passed.
 - Smoke checks on the release build resolved Empire State Building and returned nine sample-catalog hotspots within the auto-expanded 5 km radius, with Bryant Park nearest at 628 m. Legacy City Tech keyword search still returned both sample records. The map includes Nearby a place and no Agent link. These counts describe the bundled local sample, not the production catalog.
 - PR review/CI, merge and production verification remain pending. The local AWS login has expired, so production `GEOCODING_*` settings could not be confirmed; no production deployment is claimed.
+
+### December 8, 2026 — Approved releases merged
+
+- Verified linj4114 approvals and successful branch/PR Travis checks, then merged POI #118 into main at `7448a8b` and Agent/search #119 into develop at `f377a6e`. The new branch builds were queued at this check; deployed acceptance is not claimed.
+- Opened [PR #121](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/121), main to develop, to synchronize the one production-only merge commit. The comparison contains zero changed files; Agent/search remain on develop. This follow-up requires an independent approval.
+
+### December 8, 2026 — Place-search production release completed
+
+- Boqing confirmed integration acceptance and authorized the separate ordinary-search release. [PR #122](https://github.com/gcivil-nyu-org/team2-mon-fall26/pull/122) promoted search-only commit `dc2bb64` to main at `a0d1ff26a43f89288d967847fae3b9a5fffa4f1c`, after linj4114 approved and both branch/PR CI passed. Agent pages and the Node runtime remain on develop.
+- The independent release passed 436 tests on isolated MySQL 8.4 with 99% coverage. [Main Travis build #140](https://app.travis-ci.com/github/gcivil-nyu-org/team2-mon-fall26/builds/279337265) also passed 436 tests (418.985 seconds), reported 99% coverage (7,732 statements / 111 missed, including tests and migrations), and completed its configured deployment stage.
+- Production verification: health 200; Nearby a place is visible with no Agent navigation; Empire State Building resolves and returns 42 hotspots in 500 m, nearest 105 m; Bryant Park ambiguity requests selection without claiming a completed search; City Tech keyword search retains 11 results; nearby POI retains 73 places around hotspot 1344. This supersedes the earlier production-pending search notes.
+- AWS configuration is managed by the teammate; no AWS settings were changed in this release. Keep Agent rollout separate. Main-to-develop synchronization remains a distinct workflow and must retain Agent tests/code when resolving any overlap.
+
+### December 14, 2026 — Agent location confirmation and response flow
+
+- The shared resolver checks street numbers, ZIP codes and boroughs. If several access points share a park name, an exact park result can supply the origin. Ambiguous results offer labeled options. The Agent rechecks the selected ID against the submitted query and preserves the requested radius and venue category.
+- One short location cooldown can be retried automatically. Longer cooldowns offer manual retry. A separate preamble and activity log keep tool narration out of the final answer and chat history. The jump control now sits beside the composer controls.
+- Local validation passed 468 Django tests on MySQL and 39 Node tests. Black and Flake8 passed. Live local DeepSeek checks returned hotspot and café cards for Bryant Park and the library at 476 Fifth Avenue. A single candidate accepted “Yes”. For five Blue Bottle Coffee locations, a click and a numbered reply both selected the West 40th Street branch and preserved the 500 m radius.
+- Next, review the change for `develop` and repeat the two searches against the integration catalog with multiple park access points. This change has no database migration or deployment configuration change.
+
+### December 14, 2026 — Search follow-ups, intersections and library branches
+
+- AI and Search mode use the same radius parser. A numbered choice now keeps the verified location ID, original query and explicit range across follow-ups. Changing venue type preserves the origin. Expanding the radius names the location in the preamble.
+- The shared resolver checks both streets against the bundled [NYC Centerline index](LOCATION-SEARCH.md#street-intersections). Ambiguous crossings and library systems prompt a choice. Migration `places.0002` adds operator and local name fields and fills them from matching records in the bundled OpenStreetMap snapshot.
+- Local validation passed 471 Django tests on MySQL, 44 Node tests, Black, Flake8, JavaScript syntax and the migration consistency check. Browser checks covered Bryant Park at 500 m and 2 km, the Manhattan and Brooklyn options for Fifth Avenue and 42nd Street, the library at 476 Fifth Avenue and a follow-up for libraries from Blue Bottle Coffee at 54 West 40th Street.
+- Next, review for `develop`. Include `data/nyc-intersections.tsv.gz` and the POI snapshot, apply `places.0002` and repeat these checks against the integration catalog. The new migration supersedes the earlier migration-free handoff. No remote deployment or workflow changes were made for these fixes.
+
+### December 14, 2026 — Agent integration candidate
+
+- Based the search fixes on the latest develop merge `3432c39` and kept the additional map API regression test from the place-search release. The web entrypoint runs migrations on startup. The image includes the street index and the POI snapshot used to populate the two new fields.
+- After review and a successful develop build, verify the Agent status, Bryant Park, an intersection, library choices and a follow-up with a changed radius on integration. Production promotion is separate.

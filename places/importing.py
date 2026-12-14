@@ -97,6 +97,8 @@ def parse_element(element):
         osm_type=osm_type,
         osm_id=osm_id,
         name=name,
+        operator=tags.get("operator", "").strip(),
+        local_name=tags.get("loc_name", "").strip(),
         category=category,
         latitude=latitude,
         longitude=longitude,
@@ -147,6 +149,8 @@ def import_places(path, acquired_at=None):
     created = 0
     fields = (
         "name",
+        "operator",
+        "local_name",
         "category",
         "latitude",
         "longitude",

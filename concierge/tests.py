@@ -269,6 +269,67 @@ class AgentProxyTests(SimpleTestCase):
             )
         send.assert_not_called()
 
+    def test_choice_is_bounded_to_query_and_id_without_browser_coordinates(self):
+        choice = {"query": "Bryant Park", "candidate_id": "hotspot:1344"}
+        payload = {
+            "message": "Yes",
+            "history": [{"role": "user", "content": "Find cafes near Bryant Park"}],
+            "context": {"location_choice": choice},
+        }
+        with patch(
+            "concierge.views.requests.post", return_value=self.upstream()
+        ) as send:
+            response = self.post(payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                send.call_args.kwargs["json"]["context"], payload["context"]
+            )
+            response.close()
+            for invalid in (
+                None,
+                {},
+                {**choice, "latitude": 40.75},
+                {**choice, "candidate_id": "geo:fake:0"},
+                {**choice, "query": "x" * 101},
+            ):
+                bad = {**payload, "context": {"location_choice": invalid}}
+                self.assertEqual(self.post(bad).status_code, 400)
+            self.assertEqual(self.post({**payload, "history": []}).status_code, 400)
+            send.assert_called_once()
+
+    def test_follow_up_context_is_bounded_and_does_not_allow_coordinates(self):
+        previous = {
+            "query": "Blue Bottle Coffee",
+            "candidate_id": "place:45",
+            "category": "cafes",
+            "radius_m": 500,
+        }
+        payload = {
+            "message": "What about libraries?",
+            "history": [{"role": "user", "content": "5"}],
+            "context": {"previous_search": previous},
+        }
+        with patch(
+            "concierge.views.requests.post", return_value=self.upstream()
+        ) as send:
+            response = self.post(payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                send.call_args.kwargs["json"]["context"], payload["context"]
+            )
+            response.close()
+            for invalid in (
+                {"longitude": -73},
+                {"category": "unknown"},
+                {"radius_m": 35},
+                {"query": 1},
+            ):
+                context = {"previous_search": {**previous, **invalid}}
+                self.assertEqual(
+                    self.post({**payload, "context": context}).status_code, 400
+                )
+            send.assert_called_once()
+
     @override_settings(AGENT_SERVICE_URL="")
     def test_missing_runtime_is_explicit_and_never_attempts_network(self):
         with patch("concierge.views.requests.post") as send:
