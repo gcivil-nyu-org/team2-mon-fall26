@@ -2,7 +2,8 @@ from decimal import Decimal
 from math import degrees
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from .filters import apply_filters
 from .models import Hotspot
@@ -87,3 +88,56 @@ class NearbySearchTests(TestCase):
         for radius in (0, 750, 10001, True, "500"):
             with self.subTest(radius=radius), self.assertRaises(ValueError):
                 nearby_hotspots(Hotspot.objects.all(), ORIGIN, radius)
+
+
+@override_settings(GEOCODING_ENABLED=False, DEMO_MODE=False)
+class AgentSharedDiscoveryTests(TestCase):
+    def test_verified_location_id_uses_same_adaptive_search_and_drops_place_keyword(
+        self,
+    ):
+        origin = make_hotspot(
+            1, name="Empire State Building", latitude=ORIGIN[0], longitude=ORIGIN[1]
+        )
+        for number in range(2, 7):
+            at_distance(
+                number, 700, name=f"Different hotspot {number}", provider="Chosen"
+            )
+        params = {
+            "location_id": f"hotspot:{origin.pk}",
+            "q": "Empire State Building",
+            "provider": "Chosen",
+            "limit": 10,
+        }
+        result = self.client.get(reverse("concierge:hotspots"), params).json()
+        self.assertEqual(result["total_count"], 5)
+        self.assertEqual(result["radius_m"], 1000)
+        self.assertEqual(result["expansion_steps"], [500, 1000])
+        self.assertNotIn("q", result["filters"])
+        self.assertEqual(result["origin"]["candidate_id"], "hotspot:1")
+        self.assertTrue(all(item["distance_m"] == 700 for item in result["hotspots"]))
+
+    def test_location_and_coordinates_cannot_disagree_or_reference_retired_hotspot(
+        self,
+    ):
+        make_hotspot(1, is_active=False)
+        for params in (
+            {"location_id": "hotspot:1"},
+            {"location_id": "made-up"},
+            {"location_id": "hotspot:1", "near": "40.7,-73.9"},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(
+                    self.client.get(reverse("concierge:hotspots"), params).status_code,
+                    400,
+                )
+
+    def test_plain_keyword_search_and_provider_filter_never_resolve_locations(self):
+        make_hotspot(1, name="Empire State Building", provider="Chosen")
+        with patch("hotspots.geocoding.requests.get") as fetch:
+            result = self.client.get(
+                reverse("concierge:hotspots"),
+                {"q": "Empire State Building", "provider": "Chosen"},
+            ).json()
+        fetch.assert_not_called()
+        self.assertEqual(result["count"], 1)
+        self.assertNotIn("radius_m", result)

@@ -11,7 +11,7 @@ The place name is used to find coordinates; it is not also required to appear in
 - Distances are great-circle straight-line distances, not walking routes, travel times or Wi-Fi signal coverage. The page shows the resolved origin and actual radius.
 - Candidate hotspots are narrowed by a database coordinate bounding box. Distances are calculated once and reused for the adaptive thresholds and nearest ordering.
 
-Map markers refer to returned hotspot records and coordinates. Resolving a landmark does not assert that it offers Wi-Fi or that the catalog includes every hotspot in the surrounding area.
+The Agent uses the same location and distance services. Map markers and recommendations must refer to returned records and coordinates. Resolving a landmark does not assert that it offers Wi-Fi or that the catalog includes every hotspot in the surrounding area.
 
 ## Geocoding configuration
 

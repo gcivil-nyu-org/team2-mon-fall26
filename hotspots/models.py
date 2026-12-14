@@ -114,7 +114,7 @@ class HotspotFollow(models.Model):
 
 
 class GeocodeCache(models.Model):
-    """Bounded public place candidates shared across web workers."""
+    """Bounded public place candidates shared by the map and Agent workers."""
 
     key = models.CharField(max_length=64, primary_key=True)
     query = models.CharField(max_length=100)

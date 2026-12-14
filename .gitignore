@@ -11,6 +11,8 @@ staticfiles/
 *.log
 .DS_Store
 *.sqlite3
+node_modules/
+agent-service/coverage/
 
 # Elastic Beanstalk Files
 .elasticbeanstalk/*

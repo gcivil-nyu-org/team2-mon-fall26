@@ -289,6 +289,16 @@ class GeocodingTests(TestCase):
                 resolve_location("x" * 101)
         fetch.assert_not_called()
 
+    def test_agent_location_endpoint_exposes_failures_without_empty_success(self):
+        endpoint = reverse("concierge:locations")
+        with patch("hotspots.geocoding.requests.get", side_effect=requests.Timeout):
+            unavailable = self.client.get(endpoint, {"q": "Empire State Building"})
+            throttled = self.client.get(endpoint, {"q": "Another Place"})
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(unavailable.json()["resolution"]["status"], "unavailable")
+        self.assertEqual(throttled.status_code, 429)
+        self.assertGreaterEqual(int(throttled["Retry-After"]), 29)
+
     def test_map_api_exposes_failures_without_empty_success(self):
         endpoint = reverse("hotspots:data")
         with patch("hotspots.geocoding.requests.get", side_effect=requests.Timeout):

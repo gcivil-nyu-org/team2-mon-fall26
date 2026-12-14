@@ -1,0 +1,84 @@
+{% extends "hotspots/base.html" %}
+{% load static %}
+
+{% block title %}Plan with Agent · Connect NYC{% endblock %}
+{% block agent_nav_class %}is-current{% endblock %}
+{% block agent_nav_current %}aria-current="page"{% endblock %}
+{% block scripts %}
+  <link rel="stylesheet" href="{% static 'concierge/agent.css' %}">
+  <script defer src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+  <script defer src="{% static 'concierge/agent.js' %}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="agent-page" id="agent-app">
+  <div class="agent-page-heading">
+    <div class="agent-title-group">
+      <span class="agent-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+      <h1>Plan with Agent</h1>
+      <span class="agent-mode" id="agent-mode">Checking availability</span>
+    </div>
+    <button class="agent-text-button" id="agent-reset" type="button" disabled>
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7a6.5 6.5 0 1 1-.2 5M4 3v4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Start over
+    </button>
+  </div>
+
+  <div class="agent-workspace">
+    <section class="agent-chat" aria-label="Plan your visit">
+      <div class="agent-feed" id="agent-feed" tabindex="0" role="region" aria-label="Conversation">
+        <div class="agent-welcome" id="agent-welcome">
+          <div class="agent-welcome-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M7 17a27 27 0 0 1 34 0M13 25a18 18 0 0 1 22 0M20 33a7 7 0 0 1 8 0" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="41" r="2.5" fill="currentColor"/></svg></div>
+          <h2>Find your next<br>place to connect.</h2>
+          <p>A little work, a good book, a coffee break. Tell me what you have in mind, and explore Wi-Fi hotspots and the places around them.</p>
+          <div class="agent-suggestions" aria-label="Try a plan">
+            <button class="agent-suggestion" type="button" data-prompt="Find Wi-Fi at Bryant Park and cafes within 1 km.">
+              <span class="agent-suggestion-icon" aria-hidden="true">☕</span><span><strong>A coffee and a connection</strong><span>Wi-Fi and cafes near Bryant Park</span></span><span class="agent-suggestion-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="agent-suggestion" type="button" data-prompt="Find Wi-Fi hotspots near Union Square Park and libraries within 2 km.">
+              <span class="agent-suggestion-icon" aria-hidden="true">▤</span><span><strong>Make room for a study break</strong><span>Union Square Park hotspots and nearby libraries</span></span><span class="agent-suggestion-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button class="agent-suggestion" type="button" data-prompt="Find Wi-Fi hotspots near Metropolitan Museum of Art and galleries or museums within 2 km.">
+              <span class="agent-suggestion-icon" aria-hidden="true">▧</span><span><strong>Take the scenic route</strong><span>Wi-Fi and art near the Metropolitan Museum</span></span><span class="agent-suggestion-arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </div>
+        <div id="agent-messages" class="agent-messages"></div>
+      </div>
+      <div class="agent-jump-wrap"><button id="agent-jump" class="agent-jump" type="button" hidden>Jump to latest <span aria-hidden="true">↓</span></button></div>
+      <div class="agent-composer-area">
+        <p id="agent-context" class="agent-context" hidden>Starting from your selected Wi-Fi hotspot.</p>
+        <form class="agent-composer" id="agent-form">
+          {% csrf_token %}
+          <label class="visually-hidden" for="agent-input">Describe the places you want to find</label>
+          <textarea id="agent-input" name="message" rows="2" maxlength="2000" placeholder="A place, a neighborhood, a plan…" aria-describedby="agent-input-help" required></textarea>
+          <div class="agent-composer-bottom">
+            <span id="agent-input-help">Try “cafes within 500 m”</span>
+            <button class="agent-send" id="agent-send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 15V5m-5 5 5-5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button class="agent-stop" id="agent-stop" type="button" hidden><span aria-hidden="true">■</span> Stop</button>
+          </div>
+        </form>
+        <div class="agent-status-row"><p id="agent-status" role="status" aria-live="polite" aria-atomic="true">Choose a suggestion or make your own plan.</p><button class="agent-text-button" id="agent-retry" type="button" hidden>Retry</button></div>
+        <p class="agent-composer-note">Enter to send. Shift + Enter for a new line.</p>
+      </div>
+    </section>
+
+    <section class="agent-discovery" aria-label="Places on the map">
+      <div class="agent-discovery-heading"><div><h2>Your places</h2><p id="agent-map-caption">New York City, ready to explore</p></div><button class="agent-map-fit" type="button" id="agent-map-fit" hidden>Show all</button></div>
+      <div class="agent-map-frame">
+        <div id="agent-map" class="agent-map" role="region" aria-label="Map of matching Wi-Fi hotspots and nearby places"></div>
+        <div class="agent-map-invitation" id="agent-map-invitation"><span class="agent-map-invitation-pin" aria-hidden="true">⌖</span><strong>A plan starts with a place.</strong><span>Your search results will appear here.</span></div>
+        <div class="agent-map-key" aria-label="Map legend"><span><i class="agent-key-wifi"></i> Wi-Fi hotspots</span><span><i class="agent-key-place"></i> Nearby places</span></div>
+      </div>
+      <p class="agent-map-notice" id="agent-map-notice" role="status" hidden></p>
+      <div class="agent-results" id="agent-results">
+        <div class="agent-results-empty" id="agent-results-empty"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m3 7 8-3 10 4 8-3v21l-8 3-10-4-8 3V7Zm8-3v21M21 8v21" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><p>From a hotspot to your next stop.</p><span>Find a connection, then see what’s around it.</span></div>
+        <div id="agent-result-groups"></div>
+      </div>
+      <p class="agent-data-note">Nearby places are not confirmed Wi-Fi locations. Listed hotspots do not guarantee a working connection.</p>
+    </section>
+  </div>
+  <noscript><p class="agent-noscript">This planner needs JavaScript. You can still <a href="{% url 'hotspots:map' %}">browse the hotspot directory</a>.</p></noscript>
+</div>
+{{ agent_config|json_script:"agent-config" }}
+{% endblock %}
