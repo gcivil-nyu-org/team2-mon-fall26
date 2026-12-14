@@ -45,6 +45,15 @@
 .agent-message-assistant .agent-message-author::before { content: "✧"; font-size: 18px; line-height: 1; }
 .agent-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-message-text:empty { display: none; }
+.agent-preamble { margin: 0 0 10px; overflow-wrap: anywhere; }
+.agent-message-assistant[aria-busy="true"] .agent-preamble::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; vertical-align: middle; background: var(--brand); border-radius: 50%; animation: agent-pulse 1.4s ease-in-out infinite; }
+@keyframes agent-pulse { 50% { opacity: .28; } }
+.agent-message-assistant[aria-busy="false"] .agent-preamble { color: var(--muted); }
+.agent-choices { display: grid; gap: 8px; margin-top: 12px; }
+.agent-choice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; font: inherit; font-size: 13px; line-height: 1.5; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: inherit; overflow-wrap: anywhere; }
+.agent-choice span:first-child { flex: none; width: 22px; text-align: center; background: var(--agent-soft); color: var(--brand); border-radius: 6px; font-weight: 600; }
+.agent-choice:hover:enabled, .agent-choice:focus-visible { border-color: var(--brand); background: var(--agent-soft); }
+.agent-page .agent-choice:disabled { opacity: .72; }
 .agent-message-state { color: var(--muted); font-size: 12px; margin-top: 8px; }
 .agent-message-state.is-error { color: var(--agent-error); }
 .agent-work-record { margin: 0 0 12px; color: var(--muted); border-left: 2px solid var(--line); padding: 0 0 0 11px; font-size: 12px; }
@@ -56,8 +65,8 @@
 .agent-work-list li[data-state="error"] { color: var(--agent-error); }
 .agent-work-list li[data-state="error"]::before { content: "!"; }
 .agent-work-list li[data-state="running"]::before { content: "◦"; color: var(--brand); }
-.agent-jump-wrap { position: relative; height: 0; z-index: 2; text-align: center; }
-.agent-jump { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--white); color: var(--brand); border: 1px solid var(--line); border-radius: 50px; box-shadow: 0 3px 10px #16345b0d; padding: 8px 14px; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.agent-jump { margin-right: auto; background: var(--agent-soft); color: var(--brand); border: 0; border-radius: 16px; padding: 7px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.agent-jump:not([hidden]) + #agent-input-help { display: none; }
 .agent-jump span { margin-left: 6px; }
 .agent-composer-area { padding: 15px 24px 13px; border-top: 1px solid var(--line); background: var(--white); }
 .agent-context { margin-bottom: 9px; color: var(--muted); font-size: 11px; }

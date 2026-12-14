@@ -190,8 +190,90 @@ test('HTTP disconnect aborts running work and concurrency rejects extra requests
 });
 
 test('fallback parser recognizes categories and metric radii', () => {
+  assert.deepEqual(parseSearch('Find Wi-Fi and cafes within 500 m of Bryant Park.'), { location: 'Bryant Park', category: 'cafes', requestedRadius: 500 });
   assert.deepEqual(parseSearch('Find Wi-Fi near Bryant Park with a bookstore within 1 km'), { location: 'Bryant Park', category: 'bookstores', requestedRadius: 1000 });
   assert.equal(parseSearch('Show cafes around Union Square within 2 km').requestedRadius, 2000);
+});
+
+test('decimal, hyphenated and standard metric requests enforce the same cap', async () => {
+  for (const prompt of [
+    'Find Wi-Fi near Bryant Park within .5 km',
+    'Find Wi-Fi near Bryant Park within 0.5 km',
+    'Find Wi-Fi within a 500-meter radius of Bryant Park',
+    'Find Wi-Fi within a 500‑metre radius of Bryant Park',
+    'Find Wi-Fi in a .5-km radius around Bryant Park.',
+  ]) {
+    const calls = [];
+    const events = await collect(request(prompt), { fetchImpl: catalog(calls) });
+    assert.equal(calls[0]?.searchParams.get('q'), 'Bryant Park', prompt);
+    assert.equal(calls[1]?.searchParams.get('radius_m'), '500', prompt);
+    assert.equal(events.find(event => event.event === 'map_update').radius_m, 500);
+    assert.match(events.find(event => event.event === 'preamble').text, /500 m of Bryant Park/);
+  }
+  assert.equal(parseSearch('Find Wi-Fi within 1.5-km of Bryant Park').requestedRadius, 1500);
+});
+
+test('a street intersection is a single origin even with a following venue request', async () => {
+  for (const [query, location] of [
+    ['near Fifth Avenue and 42nd Street', 'Fifth Avenue and 42nd Street'],
+    ['near Fifth Avenue and 42nd Street in Manhattan', 'Fifth Avenue and 42nd Street in Manhattan'],
+    ['at the corner of 5th Ave and W 42nd St', '5th Ave and W 42nd St'],
+    ['near Broadway & West 42nd Street', 'Broadway & West 42nd Street'],
+  ]) {
+    const calls = [];
+    await collect(request(`Find Wi-Fi ${query} and cafes within 500 m.`), { fetchImpl: catalog(calls) });
+    assert.equal(calls[0].searchParams.get('q'), location);
+    assert.equal(calls.at(-1).searchParams.get('category'), 'cafes');
+  }
+  assert.equal(parseSearch('Find Wi-Fi near Bryant Park and cafes').location, 'Bryant Park');
+});
+
+test('a standalone crossing keeps both streets and the borough without a search prefix', () => {
+  for (const location of ['Fifth Avenue and 42nd Street in Manhattan', '5th Ave at 42nd St', 'W 42nd St & 5th Ave, Manhattan']) {
+    assert.equal(parseSearch(location).location, location);
+    assert.equal(parseSearch(`${location} within 500 m`).location, location);
+  }
+});
+
+test('a new radius reuses the search origin and venue preference, even without structured history', async () => {
+  const calls = [];
+  const events = await collect({
+    ...request('Expand to 2 km'),
+    history: [{ role: 'user', content: 'Find Wi-Fi and cafes near Bryant Park within 500 m' }],
+  }, { fetchImpl: catalog(calls) });
+  assert.match(events.find(event => event.event === 'preamble').text, /within 2 km of Bryant Park/);
+  assert.equal(calls[0].searchParams.get('q'), 'Bryant Park');
+  assert.equal(calls[1].searchParams.get('radius_m'), '2000');
+  assert.equal(calls[2].searchParams.get('category'), 'cafes');
+  for (const reply of ['Expand to 2 km', 'Yes', '5', 'Option 2', 'What about libraries?', 'Try a 1-km radius']) {
+    assert.equal(parseSearch(reply).location, '', reply);
+  }
+});
+
+test('the next turn revalidates the chosen branch, keeps radius, replaces category and permits a new origin', async () => {
+  const message = 'Find Wi-Fi and cafes near Blue Bottle Coffee within 500 m';
+  const choice = { query: 'Blue Bottle Coffee', candidate_id: 'hotspot:1344' };
+  const history = [{ role: 'user', content: message }, { role: 'assistant', content: 'Which one?' }];
+  const confirmed = await collect({ ...request('5', { location_choice: choice }), history });
+  const previous_search = confirmed.at(-1).search;
+  assert.deepEqual(previous_search, { ...choice, radius_m: 500, category: 'cafes' });
+  history.push({ role: 'user', content: '5' }, { role: 'assistant', content: 'Selected.' });
+  const follow = validateRequest({ ...request('What about libraries?', { previous_search }), history });
+  const calls = [];
+  const updated = await collect(follow, { fetchImpl: catalog(calls) });
+  assert.equal(calls[0].searchParams.get('q'), choice.query);
+  assert.equal(calls[0].searchParams.get('location_id'), choice.candidate_id);
+  assert.equal(calls[1].searchParams.get('radius_m'), '500');
+  assert.equal(calls[2].searchParams.get('category'), 'libraries');
+  assert.equal(updated.at(-1).search.category, 'libraries');
+  const next = [];
+  await collect({ ...follow, message: 'Find Wi-Fi near Union Square Park' }, { fetchImpl: catalog(next) });
+  assert.equal(next[0].searchParams.get('q'), 'Union Square Park');
+  assert.equal(next[0].searchParams.has('location_id'), false);
+  assert.equal(next[1].searchParams.has('radius_m'), false);
+  for (const extra of [{ latitude: 12 }, { category: 'anything' }, { radius_m: 123 }]) {
+    assert.throws(() => validateRequest({ ...follow, context: { previous_search: { ...previous_search, ...extra } } }));
+  }
 });
 
 test('all actual UI suggestion prompts parse without losing location or category', () => {
@@ -239,15 +321,146 @@ test('nearby venue results are bounded to twelve and duplicate map venues retain
   assert.equal(backend.placeResults.get('1344:bookstores').places.length, 12);
 });
 
-test('Pi text deltas are visible before a tool turn and final answer follows map', async () => {
+test('a single preamble precedes tools and only the final answer follows the map', async () => {
   let turns = 0;
   const events = await collect(request('Tell me about this hotspot', { hotspot_id: 1344 }), { config: { ...config, apiKey: 'test-key' }, streamFn: () => ++turns === 1 ? modelStream(assistant([{ type: 'text', text: 'I will check the selected hotspot.' }, { type: 'toolCall', id: 'details', name: 'get_hotspot_details', arguments: { hotspot_id: 1344 } }], 'toolUse')) : modelStream(assistant([{ type: 'text', text: 'The actual record is Bryant Park.' }])) });
-  const firstText = events.findIndex(item => item.event === 'text_delta');
+  const introductions = events.filter(item => item.event === 'preamble');
+  assert.equal(introductions.length, 1);
+  assert.match(introductions[0].text, /this hotspot/);
   const firstTool = events.findIndex(item => item.event === 'tool_start');
-  assert.ok(firstText < firstTool);
+  assert.ok(events.indexOf(introductions[0]) < firstTool);
   const finalText = events.findLastIndex(item => item.event === 'text_delta');
   assert.ok(events.findIndex(item => item.event === 'map_update') < finalText);
-  assert.equal(events[finalText].text, '\n\nThe actual record is Bryant Park.');
+  assert.deepEqual(events.filter(item => item.event === 'text_delta').map(item => item.text), ['The actual record is Bryant Park.']);
+});
+
+test('the address stays pinned even when the model asks for an unrelated library branch by name', async () => {
+  const prompt = 'Find official Wi-Fi hotspots and nearby cafes around the New York Public Library at 476 Fifth Avenue, New York, NY 10018.';
+  const address = '476 Fifth Avenue, New York, NY 10018';
+  assert.deepEqual(parseSearch(prompt), { location: address, category: 'cafes', requestedRadius: undefined });
+  const calls = [];
+  const events = await collect(request(prompt), { fetchImpl: catalog(calls) });
+  assert.equal(calls[0].searchParams.get('q'), address);
+  assert.equal(calls.at(-1).searchParams.get('category'), 'cafes');
+  assert.match(events.find(item => item.event === 'preamble').text, /476 Fifth Avenue.*cafés/);
+  const modelCalls = [];
+  let turns = 0;
+  await collect(request(prompt), { config: { ...config, apiKey: 'test-key' }, fetchImpl: catalog(modelCalls),
+    streamFn: () => ++turns === 1
+      ? modelStream(assistant([{ type: 'toolCall', id: 'r', name: 'resolve_location', arguments: { q: 'New York Public Library' } }], 'toolUse'))
+      : modelStream(assistant([{ type: 'text', text: 'I could not find a branch.' }])) });
+  assert.equal(modelCalls[0].searchParams.get('q'), address);
+  assert.equal(modelCalls.filter(url => url.pathname.endsWith('/locations/')).length, 1);
+  assert.equal(modelCalls.at(-1).searchParams.get('category'), 'cafes');
+});
+
+test('ambiguous Pi turn stops at the choices and a user selection resumes the same radius and category', async () => {
+  const query = 'Bryant Park, Manhattan';
+  const choice = { candidate_id: 'hotspot:1344', name: 'Bryant Park', label: 'Bryant Park, Midtown' };
+  const first = request('Find Wi-Fi and cafes near Bryant Park, Manhattan within 2 km');
+  let turns = 0;
+  const events = await collect(first, {
+    config: { ...config, apiKey: 'test-key' },
+    fetchImpl: async () => response({ locations: [{ ...hotspot, ...choice }], resolution: { status: 'ambiguous', origin: null } }),
+    streamFn: () => {
+      turns++;
+      return modelStream(assistant([{ type: 'toolCall', id: 'resolve', name: 'resolve_location', arguments: { q: query } }], 'toolUse'));
+    },
+  });
+  assert.equal(turns, 1);
+  assert.equal(events.at(-1).mode, 'ai');
+  assert.deepEqual(events.find(item => item.event === 'location_choices'), { event: 'location_choices', query, choices: [choice] });
+  assert.ok(!events.some(item => item.event === 'map_update'));
+  const clarification = events.find(item => item.event === 'text_delta').text;
+  assert.match(clarification, /reply “yes”/);
+  const context = { location_choice: { query, candidate_id: choice.candidate_id } };
+  const followup = validateRequest({
+    message: 'Yes, the Bryant Park in Midtown Manhattan between 40th and 42nd Streets.',
+    history: [{ role: 'user', content: first.message }, { role: 'assistant', content: clarification }], context,
+  });
+  const calls = [];
+  const confirmed = await collect(followup, { fetchImpl: catalog(calls) });
+  assert.equal(calls[0].searchParams.get('q'), query);
+  assert.equal(calls[0].searchParams.get('location_id'), choice.candidate_id);
+  assert.equal(calls[1].searchParams.get('location_id'), choice.candidate_id);
+  assert.equal(calls[1].searchParams.get('radius_m'), '2000');
+  assert.equal(calls[2].searchParams.get('category'), 'cafes');
+  assert.equal(confirmed.filter(item => item.event === 'map_update').length, 2);
+  const aiCalls = [];
+  const steps = [
+    assistant([{ type: 'toolCall', id: 'resolve', name: 'resolve_location', arguments: { q: 'Bryant Park, NYC' } }], 'toolUse'),
+    assistant([{ type: 'toolCall', id: 'search', name: 'search_hotspots', arguments: { location_id: choice.candidate_id } }], 'toolUse'),
+    assistant([{ type: 'text', text: 'Here is the nearest hotspot.' }]),
+  ];
+  const ai = await collect(followup, {
+    config: { ...config, apiKey: 'test-key' }, fetchImpl: catalog(aiCalls), streamFn: () => modelStream(steps.shift()),
+  });
+  assert.equal(ai.at(-1).mode, 'ai');
+  assert.equal(aiCalls[0].search, calls[0].search);
+  assert.equal(aiCalls[1].searchParams.get('radius_m'), '2000');
+  assert.equal(ai.filter(item => item.event === 'text_delta').length, 1);
+  assert.throws(() => validateRequest({ ...followup, history: [] }));
+  for (const invalid of [{ ...context.location_choice, latitude: 40 }, { query, candidate_id: 'made-up' }, { query: '', candidate_id: 'place:2' }]) {
+    assert.throws(() => validateRequest({ ...followup, context: { location_choice: invalid } }));
+  }
+  const wrong = await collect({ ...followup, context: { location_choice: { query, candidate_id: 'place:17' } } });
+  assert.equal(wrong.at(-1).event, 'error');
+  assert.ok(!wrong.some(item => item.event === 'map_update'));
+});
+
+test('short location cooldown is honored once within the deadline and can be cancelled', async () => {
+  const waits = [];
+  const progress = [];
+  const controller = new AbortController();
+  let attempts = 0;
+  const options = {
+    signal: controller.signal, deadline: Date.now() + 8000, locationResolution: true,
+    fetchImpl: async () => {
+      attempts++;
+      return new Response(JSON.stringify({ locations: [], resolution: { status: 'throttled', retry_after: 1 } }), { status: 429, headers: { 'Retry-After': '2' } });
+    },
+    wait: async ms => waits.push(ms), onRetry: ms => progress.push(ms),
+  };
+  const result = await getJson('http://catalog/locations/', options);
+  assert.deepEqual(waits, [2000]);
+  assert.deepEqual(progress, waits);
+  assert.equal(attempts, 2);
+  assert.equal(result.resolution.status, 'throttled');
+  await getJson('http://catalog/locations/', { ...options, deadline: Date.now() + 500 });
+  assert.equal(attempts, 3);
+  await assert.rejects(getJson('http://catalog/locations/', { ...options, wait: undefined, onRetry: () => controller.abort() }), { name: 'AbortError' });
+  assert.equal(attempts, 4);
+});
+
+test('a short cooldown can recover in the same search without a second activity row', async () => {
+  const calls = [];
+  const fetcher = catalog();
+  const events = await collect(request(), { fetchImpl: async url => {
+    calls.push(url.href);
+    if (calls.length === 1) return new Response(JSON.stringify({ locations: [], resolution: { status: 'throttled', retry_after: 0.01 } }), { status: 429 });
+    return fetcher(url);
+  } });
+  assert.equal(calls[0], calls[1]);
+  assert.equal(events.filter(event => event.event === 'tool_start' && event.name === 'resolve_location').length, 1);
+  assert.equal(events.find(event => event.event === 'tool_progress').id, events.find(event => event.event === 'tool_start').id);
+  assert.ok(events.some(event => event.event === 'map_update' && event.places.length));
+  assert.equal(events.at(-1).retryable, false);
+});
+
+test('a partial failed stream is replaced by one grounded answer without repeating the preamble', async () => {
+  const steps = [
+    assistant([{ type: 'toolCall', id: 'details', name: 'get_hotspot_details', arguments: { hotspot_id: 1344 } }], 'toolUse'),
+    { ...assistant([{ type: 'text', text: 'Incomplete answer' }], 'error'), errorMessage: 'interrupted' },
+  ];
+  const events = await collect(request('Show this hotspot', { hotspot_id: 1344 }), {
+    config: { ...config, apiKey: 'test-key' }, streamFn: () => modelStream(steps.shift()),
+  });
+  assert.equal(events.filter(item => item.event === 'preamble').length, 1);
+  const reset = events.findIndex(item => item.event === 'answer_reset');
+  assert.ok(reset > events.findIndex(item => item.event === 'text_delta'));
+  const final = events.slice(reset + 1).filter(item => item.event === 'text_delta').map(item => item.text).join('');
+  assert.doesNotMatch(final, /Incomplete answer/);
+  assert.match(final, /Bryant Park/);
 });
 
 test('changed search replaces map results but keeps known IDs; venue comparisons have no misleading circle', async () => {
@@ -388,5 +601,6 @@ test('HTTP location availability and throttle responses reach fallback without r
     assert.equal(calls, 1);
     assert.equal(events.find(item => item.event === 'text_delta').text, message);
     assert.equal(events.at(-1).event, 'done');
+    assert.equal(events.at(-1).retryable, code !== 400);
   }
 });

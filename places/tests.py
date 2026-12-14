@@ -241,7 +241,12 @@ class ImportPlacesTests(TestCase):
                 2,
                 type="way",
                 center={"lat": 40.75, "lon": -73.98},
-                tags={"amenity": "library", "name": "Library"},
+                tags={
+                    "amenity": "library",
+                    "name": "Library",
+                    "operator": "New York Public Library",
+                    "loc_name": "NYPL",
+                },
             ),
             element(
                 3,
@@ -270,7 +275,10 @@ class ImportPlacesTests(TestCase):
             ),
             ["cafes", "libraries", "bookstores", "arts", "arts"],
         )
-        self.assertEqual(PointOfInterest.objects.get(osm_type="way").latitude, 40.75)
+        branch = PointOfInterest.objects.get(osm_type="way")
+        self.assertEqual(branch.latitude, 40.75)
+        self.assertEqual(branch.operator, "New York Public Library")
+        self.assertEqual(branch.local_name, "NYPL")
 
     def test_upsert_preserves_identity_and_omitted_places(self):
         existing = make_place(1)

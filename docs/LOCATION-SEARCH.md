@@ -13,6 +13,24 @@ The place name is used to find coordinates; it is not also required to appear in
 
 The Agent uses the same location and distance services. Map markers and recommendations must refer to returned records and coordinates. Resolving a landmark does not assert that it offers Wi-Fi or that the catalog includes every hotspot in the surrounding area.
 
+Numbered addresses are checked against local venue addresses before external lookup. For example, `476 Fifth Avenue, New York, NY 10018` matches `476 5th Avenue, New York, 10018`. The house number and any supplied ZIP must agree. Named landmarks accept NYC suffixes and check borough qualifiers. When multiple access points share a park name, the resolver can use a matching park from the configured geocoder. Otherwise the user chooses a specific location. A single partial match still requires confirmation.
+
+`New York Public Library` and `NYPL` offer branch choices using the library operator and local name in the OpenStreetMap snapshot. The resolver presents up to five choices. A specific branch name or address can reach other branches. Migration `places.0002` fills the two new fields for matching OSM identities in existing databases. Future imports refresh the same fields.
+
+## Street intersections
+
+The resolver looks up both street names in a local [NYC Open Data Centerline](https://data.cityofnewyork.us/d/inkn-q76z) snapshot. For example, `Fifth Avenue and 42nd Street` offers Manhattan and Brooklyn, while `Fifth Avenue and 42nd Street, Manhattan` selects a single crossing. The result is a street reference point. It does not establish pedestrian access, directions or signal coverage. Unmatched pairs continue through the configured resolver.
+
+The December 14, 2026 extract contains 49,267 shared endpoints derived from 122,360 street segments. The build uses `rw_type=1` and `status=2`, and requires distinct street names at the same endpoint, borough and level. It excludes unmatched endpoints. The index covers a subset of crossings and street aliases. The uncompressed UTF-8 TSV has SHA-256 `df82fd7678b7cd0b13489257a7d05763d83d062b1c48dd4faf3ff0e7481198af`.
+
+To refresh the snapshot, download JSON pages from [the public Centerline API](https://data.cityofnewyork.us/resource/inkn-q76z.json) with `$select=objectid,boroughcode,full_street_name,status,from_level_code,to_level_code,rw_type,the_geom`, `$order=objectid`, `$limit=20000` and successive offsets starting at zero. Verify the final short page and unique object IDs before rebuilding.
+
+```sh
+python3 scripts/build_intersections.py .local/centerline-20261214/*.json.gz
+```
+
+Each row of `data/nyc-intersections.tsv.gz` contains the borough code, latitude, longitude and street names separated by tabs. Include the generated file in the deployment image, then restart the web workers to refresh the in-memory index. The application makes no runtime Centerline API calls.
+
 ## Geocoding configuration
 
 External lookup is an explicit deployment opt-in:

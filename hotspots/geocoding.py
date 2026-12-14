@@ -12,12 +12,13 @@ from urllib.parse import urlsplit
 import requests
 from django.conf import settings
 from django.db import DatabaseError, transaction
-from django.db.models import Case, IntegerField, Value, When
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.functions import Lower
 from django.utils import timezone
 
 from places.models import PointOfInterest
 
+from . import intersections
 from .models import GeocodeCache, GeocoderThrottle, Hotspot
 
 MAX_QUERY_LENGTH = 100
@@ -84,18 +85,110 @@ def _local_candidate(record, source):
     return result
 
 
+def _street_address(value):
+    """Normalize a numbered street address, keeping the house number and ZIP."""
+    words = re.sub(r"[,.]", " ", value.casefold()).split()
+    if len(words) < 2 or not re.fullmatch(r"\d+(?:-\d+)?[a-z]?", words[0]):
+        return None
+    zipcode = words.pop() if re.fullmatch(r"\d{5}", words[-1]) else None
+    if words[-1:] in (["ny"], ["nyc"]):
+        words.pop()
+    if words[-2:] == ["new", "york"]:
+        del words[-2:]
+    if len(words) < 2:
+        return None
+    return tuple(intersections.STREET_WORDS.get(word, word) for word in words), zipcode
+
+
+def _matches_address(address, requested):
+    stored = _street_address(address or "")
+    return bool(
+        stored
+        and stored[0] == requested[0]
+        and (not requested[1] or stored[1] == requested[1])
+    )
+
+
+def _address_candidates(requested):
+    records = PointOfInterest.objects.filter(
+        address__istartswith=requested[0][0] + " "
+    ).order_by("pk")
+    candidates = []
+    for record in records.iterator():
+        if _matches_address(record.address, requested):
+            candidate = _local_candidate(record, "place")
+            if candidate:
+                candidates.append(candidate)
+                if len(candidates) == MAX_CANDIDATES:
+                    break
+    return candidates
+
+
+_CITY_NAMES = {"new york", "new york city", "nyc", "ny"}
+_BOROUGHS = {"manhattan", "brooklyn", "queens", "bronx", "staten island"}
+
+
+def _catalog_name(query):
+    name, *parts = (part.strip() for part in query.split(","))
+    if name and all(part.casefold() in _CITY_NAMES | _BOROUGHS for part in parts):
+        return name
+    return query
+
+
+def _library_system(query):
+    name, *qualifiers = (part.strip() for part in query.casefold().split(","))
+    if any(part not in _CITY_NAMES for part in qualifiers):
+        return None
+    name = name.removeprefix("the ")
+    if name == "nypl":
+        return "new york public library"
+    return name if name.endswith(" public library") else None
+
+
+def _library_branches(system):
+    # An exact name on a single branch does not identify the whole network.
+    # Give priority to the local name used by visitors, then the official name.
+    return PointOfInterest.objects.filter(
+        Q(operator__iexact=system)
+        | Q(local_name__iexact=system)
+        | Q(name__iexact=system),
+        category=PointOfInterest.Category.LIBRARIES,
+    ).order_by(
+        Case(
+            When(local_name__iexact=system, then=Value(0)),
+            When(name__iexact=system, then=Value(1)),
+            When(address="", then=Value(3)),
+            default=Value(2),
+        ),
+        Lower("name"),
+        "pk",
+    )
+
+
+def _branch_candidates(system):
+    choices = []
+    for branch in _library_branches(system).iterator():
+        candidate = _local_candidate(branch, "place")
+        if candidate:
+            choices.append(candidate)
+            if len(choices) == MAX_CANDIDATES:
+                break
+    return choices
+
+
 def _local_candidates(query):
+    name = _catalog_name(query)
     ranked = []
     for source, queryset in (
         ("hotspot", Hotspot.objects.filter(is_active=True)),
         ("place", PointOfInterest.objects.all()),
     ):
-        for word in query.split():
+        for word in name.split():
             queryset = queryset.filter(name__icontains=word)
         queryset = queryset.annotate(
             match_rank=Case(
-                When(name__iexact=query, then=Value(0)),
-                When(name__istartswith=query, then=Value(1)),
+                When(name__iexact=name, then=Value(0)),
+                When(name__istartswith=name, then=Value(1)),
                 default=Value(2),
                 output_field=IntegerField(),
             )
@@ -103,7 +196,9 @@ def _local_candidates(query):
         seen = set()
         for record in queryset.iterator():
             candidate = _local_candidate(record, source)
-            if candidate is None:
+            if candidate is None or (
+                name != query and not _matches_name(query, candidate)
+            ):
                 continue
             key = (
                 candidate["name"].casefold(),
@@ -139,6 +234,8 @@ def get_candidate(candidate_id, query=None):
     """Read a selected server-issued ID; never accept caller-supplied coordinates."""
     if not isinstance(candidate_id, str) or len(candidate_id) > 100:
         return None
+    if candidate_id.startswith("crossing:"):
+        return intersections.get_candidate(candidate_id, query, MAX_CANDIDATES)
     local = re.fullmatch(r"(hotspot|place):([0-9]{1,19})", candidate_id)
     if local:
         source, number = local.groups()
@@ -151,9 +248,17 @@ def get_candidate(candidate_id, query=None):
         )
         record = queryset.filter(pk=int(number)).first()
         candidate = _local_candidate(record, source) if record else None
+        if candidate and source == "place" and query:
+            system = _library_system(query)
+            if system and _library_branches(system).filter(pk=record.pk).exists():
+                return candidate
+            address = _street_address(query)
+            if address and _matches_address(record.address, address):
+                return candidate
         if (
             candidate
             and query
+            and not _matches_name(query, candidate)
             and not all(
                 word in candidate["name"].casefold()
                 for word in query.casefold().split()
@@ -172,6 +277,25 @@ def get_candidate(candidate_id, query=None):
     return cached.candidates[index] if index < len(cached.candidates) else None
 
 
+def _matches_name(query, candidate):
+    name = candidate["name"].casefold()
+    if name == query.casefold():
+        return True
+    # Check the location qualifiers instead of trusting a sole fuzzy match.
+    if "," not in query or name.isnumeric():
+        return False
+    parts = [part.strip() for part in query.casefold().split(",")]
+    if parts[0] != name:
+        return False
+    if candidate["source"] == "hotspot":
+        label = {candidate["label"].rsplit(" — ", 1)[-1].casefold()}
+    else:
+        label = {part.strip() for part in candidate["label"].casefold().split(",")}
+    if candidate["source"] != "geocoder" or "new york" in label:
+        label.update(_CITY_NAMES)
+    return all(part and part in label for part in parts[1:])
+
+
 def _resolution(
     query,
     candidates,
@@ -183,7 +307,7 @@ def _resolution(
     selected=None,
     retry_after=None,
 ):
-    exact = [item for item in candidates if item["name"].casefold() == query.casefold()]
+    exact = [item for item in candidates if _matches_name(query, item)]
     origin = selected or (exact[0] if len(exact) == 1 else None)
     if status is None:
         status = "resolved" if origin else "ambiguous" if candidates else "not_found"
@@ -471,7 +595,6 @@ def resolve_location(query, candidate_id=None):
             status="empty",
             message="Enter a place name or address to search nearby.",
         )
-    local = _local_candidates(query)
     if candidate_id:
         selected = get_candidate(candidate_id, query=query)
         if selected:
@@ -479,15 +602,61 @@ def resolve_location(query, candidate_id=None):
                 query,
                 [selected],
                 selected=selected,
-                source=OSM_SOURCE if selected["source"] == "geocoder" else LOCAL_SOURCE,
+                source={
+                    "geocoder": OSM_SOURCE,
+                    "intersection": intersections.SOURCE,
+                }.get(selected["source"], LOCAL_SOURCE),
             )
+    crossings = intersections.candidates(query, MAX_CANDIDATES)
+    if crossings:
+        unique = len(crossings) == 1 and not candidate_id
+        return _resolution(
+            query,
+            crossings,
+            source=intersections.SOURCE,
+            status="resolved" if unique else "ambiguous",
+            selected=crossings[0] if unique else None,
+        )
+    system = _library_system(query)
+    branches = _branch_candidates(system) if system else []
+    if branches:
+        return _resolution(
+            query,
+            branches,
+            status="ambiguous",
+            message="Choose a library branch or enter its name or street address.",
+        )
+    address = _street_address(query)
+    addressed = _address_candidates(address) if address else []
+    local = addressed or _local_candidates(query)
+    if candidate_id:
         return _resolution(
             query,
             local,
             status="ambiguous",
             message="That location choice has expired or does not match this search. Choose a current result or search again.",
         )
-    if any(item["name"].casefold() == query.casefold() for item in local):
+    if addressed:
+        return _resolution(
+            query,
+            addressed,
+            selected=addressed[0] if len(addressed) == 1 else None,
+            status="ambiguous" if len(addressed) > 1 else None,
+        )
+    exact = [item for item in local if _matches_name(query, item)]
+    # Several access points can belong to the same park. Prefer a verified
+    # park origin over picking one of its entrances at random.
+    if (
+        len(exact) > 1
+        and _catalog_name(query).casefold().endswith(" park")
+        and all(item["source"] == "hotspot" for item in exact)
+    ):
+        config = _provider_config()
+        if getattr(settings, "GEOCODING_ENABLED", False) and config:
+            park = _external(query, *config)
+            if park["status"] == "resolved" and park["origin"].get("type") == "park":
+                return park
+    if exact:
         return _resolution(query, local)
     if (
         query.casefold() in KEYWORDS
