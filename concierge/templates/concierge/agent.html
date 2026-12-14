@@ -45,7 +45,6 @@
         </div>
         <div id="agent-messages" class="agent-messages"></div>
       </div>
-      <div class="agent-jump-wrap"><button id="agent-jump" class="agent-jump" type="button" hidden>Jump to latest <span aria-hidden="true">↓</span></button></div>
       <div class="agent-composer-area">
         <p id="agent-context" class="agent-context" hidden>Starting from your selected Wi-Fi hotspot.</p>
         <form class="agent-composer" id="agent-form">
@@ -53,6 +52,7 @@
           <label class="visually-hidden" for="agent-input">Describe the places you want to find</label>
           <textarea id="agent-input" name="message" rows="2" maxlength="2000" placeholder="A place, a neighborhood, a plan…" aria-describedby="agent-input-help" required></textarea>
           <div class="agent-composer-bottom">
+            <button id="agent-jump" class="agent-jump" type="button" hidden>Jump to latest <span aria-hidden="true">↓</span></button>
             <span id="agent-input-help">Try “cafes within 500 m”</span>
             <button class="agent-send" id="agent-send" type="submit" aria-label="Send message" disabled><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 15V5m-5 5 5-5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <button class="agent-stop" id="agent-stop" type="button" hidden><span aria-hidden="true">■</span> Stop</button>

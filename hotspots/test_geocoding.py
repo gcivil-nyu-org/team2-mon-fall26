@@ -10,6 +10,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from places.models import PointOfInterest
+
 from .geocoding import MAX_RESPONSE_BYTES, get_candidate, resolve_location
 from .models import GeocodeCache, GeocoderThrottle
 from .tests import make_hotspot
@@ -49,6 +51,178 @@ def provider_response(rows=None, status=200, raw=None, headers=None):
     GEOCODING_TIMEOUT=5,
 )
 class GeocodingTests(TestCase):
+    def test_intersections_use_both_streets_and_validate_the_borough(self):
+        query = "Fifth Avenue and 42nd Street"
+        with patch("hotspots.geocoding.requests.get") as network:
+            result = resolve_location(query)
+            self.assertEqual(result["status"], "ambiguous")
+            self.assertIsNone(result["origin"])
+            self.assertEqual(
+                [item["label"] for item in result["locations"]],
+                [query + ", Manhattan", query + ", Brooklyn"],
+            )
+            manhattan, brooklyn = result["locations"]
+            choice = manhattan["candidate_id"]
+            self.assertEqual(resolve_location(query, choice)["origin"], manhattan)
+            self.assertEqual(get_candidate(choice)["source"], "intersection")
+            self.assertIsNone(
+                get_candidate(choice, "5th Ave and 42nd Street, Brooklyn")
+            )
+            self.assertIsNone(get_candidate(choice, "5th Ave and W 41st St"))
+            self.assertIsNone(get_candidate("crossing:0000000000000000"))
+            self.assertEqual(
+                resolve_location("W 42nd St & 5th Ave")["origin"]["candidate_id"],
+                choice,
+            )
+            self.assertEqual(
+                resolve_location(query + " in Brooklyn")["origin"], brooklyn
+            )
+            selected = self.client.get(
+                reverse("concierge:hotspots"), {"location_id": choice, "radius_m": 500}
+            )
+            self.assertEqual(selected.status_code, 200)
+            self.assertEqual(selected.json()["radius_m"], 500)
+        network.assert_not_called()
+
+    def test_library_system_shows_branches_and_rechecks_the_selected_id(self):
+        def library(
+            number, name, address, local_name="", operator="New York Public Library"
+        ):
+            return PointOfInterest.objects.create(
+                osm_type="way",
+                osm_id=number,
+                category="libraries",
+                name=name,
+                operator=operator,
+                local_name=local_name,
+                address=address,
+                latitude=40.75 + number / 1000,
+                longitude=-73.98,
+                source_acquired_at=timezone.now(),
+            )
+
+        island = library(
+            1, "New York Public Library", "320 City Island Avenue, Bronx, 10464"
+        )
+        main = library(
+            2,
+            "Stephen A. Schwarzman Building",
+            "476 5th Avenue, New York, 10018",
+            "New York Public Library",
+        )
+        other = library(
+            3, "Other Library", "12 Main St", operator="Queens Public Library"
+        )
+        with patch("hotspots.geocoding.requests.get") as network:
+            for query in (
+                "New York Public Library",
+                "the New York Public Library",
+                "NYPL",
+            ):
+                result = resolve_location(query)
+                self.assertEqual(result["status"], "ambiguous")
+                self.assertIsNone(result["origin"])
+                self.assertEqual(
+                    [item["id"] for item in result["locations"]],
+                    [main.source_id, island.source_id],
+                )
+                chosen = resolve_location(query, f"place:{main.pk}")
+                self.assertEqual(chosen["origin"]["id"], main.source_id)
+                self.assertIsNone(get_candidate(f"place:{other.pk}", query))
+            self.assertEqual(
+                resolve_location("476 Fifth Avenue, NY 10018")["origin"]["id"],
+                main.source_id,
+            )
+        network.assert_not_called()
+
+    @override_settings(GEOCODING_ENABLED=False)
+    def test_city_qualifiers_use_local_names_without_ignoring_the_borough(self):
+        park = make_hotspot()
+        for query in ("Bryant Park, New York, NY", "Bryant Park, Manhattan, NYC"):
+            result = resolve_location(query)
+            self.assertEqual(result["status"], "resolved")
+            self.assertEqual(result["origin"]["hotspot_id"], park.pk)
+            self.assertEqual(
+                get_candidate(f"hotspot:{park.pk}", query), result["origin"]
+            )
+        self.assertFalse(resolve_location("Bryant Park, Queens")["locations"])
+        self.assertIsNone(get_candidate(f"hotspot:{park.pk}", "Bryant Park, Queens"))
+
+    def test_numbered_address_finds_local_library_without_guessing_a_branch(self):
+        library = PointOfInterest.objects.create(
+            osm_type="way",
+            osm_id=265302076,
+            name="Stephen A. Schwarzman Building",
+            address="476 5th Avenue, New York, 10018",
+            category="libraries",
+            latitude=40.753218,
+            longitude=-73.982245,
+            source_acquired_at=timezone.now(),
+        )
+        query = "476 Fifth Avenue, New York, NY 10018"
+        with patch("hotspots.geocoding.requests.get") as network:
+            result = resolve_location(query)
+            self.assertEqual(result["status"], "resolved")
+            choice = result["origin"]["candidate_id"]
+            self.assertEqual(choice, f"place:{library.pk}")
+            self.assertEqual(get_candidate(choice, query), result["origin"])
+            self.assertIsNone(get_candidate(choice, "476 Fifth Avenue, NY 10464"))
+            self.assertIsNone(get_candidate(choice, "477 Fifth Avenue"))
+            self.assertIsNone(get_candidate(choice, "476 Fifth Street"))
+            PointOfInterest.objects.create(
+                osm_type="node",
+                osm_id=2,
+                name="Library Cafe",
+                category="cafes",
+                address=library.address,
+                latitude=40.7531,
+                longitude=-73.9822,
+                source_acquired_at=timezone.now(),
+            )
+            self.assertEqual(resolve_location("476 5th Ave.")["status"], "ambiguous")
+            self.assertEqual(
+                resolve_location(query, choice)["origin"], result["origin"]
+            )
+        network.assert_not_called()
+
+    def test_qualified_park_name_checks_every_part_of_the_label(self):
+        row = provider_row(
+            "Bryant Park",
+            display_name="Bryant Park, Manhattan, New York, 10018, United States",
+        )
+        with patch(
+            "hotspots.geocoding.requests.get",
+            side_effect=lambda *a, **kw: provider_response([row]),
+        ):
+            query = "Bryant Park, Manhattan, New York"
+            self.assertEqual(resolve_location(query)["status"], "resolved")
+            self.assertEqual(resolve_location(query)["status"], "resolved")
+            GeocoderThrottle.objects.all().delete()
+            mismatch = resolve_location("Bryant Park, Queens")
+            self.assertEqual(mismatch["status"], "ambiguous")
+            self.assertIsNone(mismatch["origin"])
+
+    def test_several_park_access_points_can_use_the_actual_park(self):
+        make_hotspot(1)
+        make_hotspot(2, latitude=40.754)
+        row = provider_row(
+            "Bryant Park",
+            category="leisure",
+            type="park",
+            lat="40.7535",
+            lon="-73.9836",
+        )
+        with patch(
+            "hotspots.geocoding.requests.get", return_value=provider_response([row])
+        ) as fetch:
+            result = resolve_location("Bryant Park")
+            self.assertEqual(result["origin"]["source"], "geocoder")
+            self.assertEqual(result["origin"]["latitude"], 40.7535)
+            self.assertTrue(resolve_location("Bryant Park")["cached"])
+            self.assertEqual(fetch.call_count, 1)
+        with self.settings(GEOCODING_ENABLED=False):
+            self.assertEqual(resolve_location("Bryant Park")["status"], "ambiguous")
+
     def test_local_exact_name_and_provider_keywords_do_not_call_geocoder(self):
         hotspot = make_hotspot(provider="City Provider")
         with patch("hotspots.geocoding.requests.get") as fetch:

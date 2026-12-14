@@ -15,6 +15,8 @@ class PointOfInterest(models.Model):
     )
     osm_id = models.PositiveBigIntegerField(validators=[MinValueValidator(1)])
     name = models.CharField(max_length=255)
+    operator = models.CharField(max_length=255, blank=True, db_index=True)
+    local_name = models.CharField(max_length=255, blank=True)
     category = models.CharField(max_length=16, choices=Category.choices)
     latitude = models.FloatField(
         validators=[MinValueValidator(-90), MaxValueValidator(90)], db_index=True

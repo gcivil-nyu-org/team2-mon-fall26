@@ -1,6 +1,7 @@
 """Public, bounded data tools and the same-origin gateway for the city Agent."""
 
 import json
+import re
 from urllib.parse import urlsplit
 
 import requests
@@ -18,6 +19,7 @@ from hotspots.models import Hotspot
 from hotspots.spatial import RADII, nearby_hotspots
 from hotspots.sorting import SORTS, parse_near, sort_hotspots
 from hotspots.views import _map_data, _serialize_hotspot
+from places.models import PointOfInterest
 from reviews.services import rating_summary, visible_reviews
 
 BODY_LIMIT = 20 * 1024
@@ -297,7 +299,7 @@ def _read_chat(request):
     except (ValueError, UnicodeError):
         raise ValueError("Send valid JSON.") from None
     if not isinstance(data, dict) or set(data) - {"message", "history", "context"}:
-        raise ValueError("Use message, history and optional hotspot context only.")
+        raise ValueError("Use message, history and optional search context only.")
     message = data.get("message")
     if not isinstance(message, str) or not message.strip() or len(message) > TEXT_LIMIT:
         raise ValueError("Message must contain 1 to 2000 characters.")
@@ -317,8 +319,37 @@ def _read_chat(request):
                 "History accepts user or assistant text of 1 to 2000 characters."
             )
     context = data.get("context", {})
-    if not isinstance(context, dict) or set(context) - {"hotspot_id"}:
-        raise ValueError("Context accepts a hotspot_id only.")
+    if not isinstance(context, dict) or set(context) - {
+        "hotspot_id",
+        "location_choice",
+        "previous_search",
+    }:
+        raise ValueError("Invalid search context.")
+    for key in ("location_choice", "previous_search"):
+        if key not in context:
+            continue
+        choice = context[key]
+        fields = {"query", "candidate_id"}
+        if key == "previous_search":
+            fields.update(("radius_m", "category"))
+        if (
+            not isinstance(choice, dict)
+            or set(choice) - fields
+            or not isinstance(choice.get("query"), str)
+            or not choice["query"].strip()
+            or len(choice["query"]) > MAX_QUERY_LENGTH
+            or not isinstance(choice.get("candidate_id"), str)
+            or not re.fullmatch(
+                r"(?:(?:place|hotspot):[0-9]{1,19}|geo:[a-f0-9]{64}:[0-4]|crossing:[a-f0-9]{16})",
+                choice["candidate_id"],
+            )
+            or "radius_m" in choice
+            and choice["radius_m"] not in RADII
+            or "category" in choice
+            and choice["category"] not in PointOfInterest.Category.values
+            or not any(item["role"] == "user" for item in history)
+        ):
+            raise ValueError("Choose a location from your previous search.")
     if "hotspot_id" in context and (
         not _hotspot_id(context["hotspot_id"])
         or not Hotspot.objects.filter(pk=context["hotspot_id"], is_active=True).exists()

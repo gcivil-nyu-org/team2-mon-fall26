@@ -21,6 +21,8 @@
   let mapMovedByUser = false;
   let history = [];
   let lastRequest;
+  let pendingChoice;
+  let previousSearch;
   let active;
   let generation = 0;
   let compositionEnded = -Infinity;
@@ -154,6 +156,10 @@
 
   function createTurn() {
     const message = newMessage("assistant");
+    message.article.setAttribute("aria-busy", "true");
+    const preamble = element("p", "agent-preamble");
+    preamble.hidden = true;
+    message.article.insertBefore(preamble, message.body);
     const record = element("details", "agent-work-record");
     record.hidden = true;
     const summary = element("summary", "", "Search activity");
@@ -162,7 +168,57 @@
     message.article.insertBefore(record, message.body);
     const state = element("p", "agent-message-state", "Finding a starting point…");
     message.article.append(state);
-    return { ...message, record, summary, list, state, tools: new Map(), buffer: "", text: "", frame: null, completed: false, failed: false, stopped: false, controller: new AbortController() };
+    return { ...message, preamble, record, summary, list, state, tools: new Map(), buffer: "", text: "", frame: null, completed: false, failed: false, stopped: false, controller: new AbortController() };
+  }
+
+  function showChoices(turn, data) {
+    if (!Array.isArray(data.choices) || !data.choices.length) return;
+    flushText(turn);
+    const group = element("div", "agent-choices");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "Choose a search location");
+    const choices = data.choices.slice(0, 5);
+    const buttons = choices.map((choice, index) => {
+      const button = element("button", "agent-choice");
+      button.type = "button";
+      button.disabled = true;
+      button.append(element("span", "", String(index + 1)), element("span", "", choice.label));
+      button.addEventListener("click", () => send(`Use ${choice.label}`, false, choice));
+      group.append(button);
+      return button;
+    });
+    turn.options = { query: data.query, choices, buttons };
+    appendToFeed(() => turn.article.insertBefore(group, turn.state));
+  }
+
+  function repeatsLocation(message) {
+    // A branch can carry the same name as the entire library system.
+    // Repeating an ambiguous query does not identify that branch.
+    const normalize = (value) => value.toLowerCase().replace(/[.!?]+$/, "").trim()
+      .replace(/^the /, "").replace(/^nypl$/, "new york public library");
+    return pendingChoice.choices.length > 1 && normalize(message) === normalize(pendingChoice.query);
+  }
+
+  function matchReply(message) {
+    const { choices } = pendingChoice;
+    const number = message.match(/^(?:option\s*|#)?([1-5])[.!]?$/i);
+    if (number) return choices[Number(number[1]) - 1];
+    const reply = message.toLowerCase().replace(/[.!]+$/, "").trim();
+    const matches = choices.filter((item) => [item.name, item.label].some((text) => text.toLowerCase() === reply));
+    if (matches.length === 1) return matches[0];
+    if (/^(manhattan|brooklyn|queens|bronx|staten island)$/.test(reply)) {
+      const local = choices.filter((item) => item.label.toLowerCase().split(", ").includes(reply));
+      if (local.length === 1) return local[0];
+    }
+    if (choices.length !== 1 || !/^(?:yes|yep|yeah|correct|confirm|that's right)\b/.test(reply)) return;
+    const rest = reply.replace(/^(?:yes|yep|yeah|correct|confirm|that's right)[,\s]*/, "");
+    const name = choices[0].name.toLowerCase();
+    if (!rest || rest === "please") return choices[0];
+    const detail = rest.replace(/^the /, "");
+    if (detail !== name && !detail.startsWith(name + " ") && !detail.startsWith(name + ",")) return;
+    if (/\b(?:but|instead|not|actually)\b/.test(detail)) return;
+    const borough = /\b(?:manhattan|brooklyn|queens|bronx|staten island)\b/.exec(detail)?.[0];
+    if (!borough || choices[0].label.toLowerCase().includes(borough)) return choices[0];
   }
 
   function flushText(turn) {
@@ -202,10 +258,11 @@
       }
       const label = typeof data.label === "string" ? data.label : "Search places";
       const count = Number.isFinite(data.count) ? ` (${data.count} found)` : "";
-      entry.dataset.state = done ? data.error ? "error" : "done" : "running";
-      entry.textContent = done ? `${label}${data.error ? ": could not complete" : count}` : label;
-      const running = [...turn.tools.values()].some((item) => item.dataset.state === "running");
-      turn.summary.textContent = running ? "Searching places…" : `Search activity (${turn.tools.size})`;
+      const failed = data.error || ["throttled", "unavailable", "invalid"].includes(data.status);
+      entry.dataset.state = done ? failed ? "error" : "done" : "running";
+      entry.textContent = done ? `${label}${failed ? " — unavailable" : data.status === "ambiguous" ? " — choose a location" : count}` : label;
+      const running = [...turn.tools.values()].find((item) => item.dataset.state === "running");
+      turn.summary.textContent = running ? `${running.textContent}…` : `Search activity (${turn.tools.size})`;
     });
     // Native details stays in the state the reader chose, including after completion.
   }
@@ -389,8 +446,21 @@
         status.textContent = data.message;
         if (!turn.text && !turn.buffer) turn.state.textContent = data.message;
       }
-    } else if (name === "tool_start") toolEvent(turn, data, false);
+    } else if (name === "preamble" && typeof data.text === "string") {
+      appendToFeed(() => {
+        turn.preamble.textContent = data.text;
+        turn.preamble.hidden = false;
+        turn.state.hidden = true;
+      });
+    } else if (name === "tool_start" || name === "tool_progress") toolEvent(turn, data, false);
     else if (name === "tool_end") toolEvent(turn, data, true);
+    else if (name === "location_choices") showChoices(turn, data);
+    else if (name === "answer_reset") {
+      if (turn.frame != null) cancelAnimationFrame(turn.frame);
+      turn.frame = null;
+      turn.text = turn.buffer = "";
+      appendToFeed(() => { turn.textNode.data = ""; });
+    }
     else if (name === "map_update") {
       turn.receivedMap = true;
       renderMap(data);
@@ -407,13 +477,15 @@
     } else if (name === "done") {
       flushText(turn);
       turn.completed = true;
+      turn.retryable = data.retryable === true;
+      if (data.search || turn.receivedMap || turn.options) previousSearch = data.search;
       if (!turn.receivedMap && groups.children.length) get("map-caption").textContent = "Previous search results · no new places for this message";
       if (data.mode) setMode(data.mode);
       if (!turn.text) {
         turn.state.hidden = false;
         turn.state.textContent = "Search complete. Explore the places on the map.";
       }
-      status.textContent = data.mode === "search" ? "Search complete. Search mode uses the available place records." : "Ready for your next idea.";
+      status.textContent = turn.retryable ? "Try again in a moment." : data.mode === "search" ? "Search complete. Search mode uses the available place records." : "Ready for your next idea.";
     }
   }
 
@@ -463,13 +535,31 @@
     return cookie ? decodeURIComponent(cookie.trim().slice(10)) : "";
   }
 
-  async function send(message, retry = false) {
+  async function send(message, retry = false, selection) {
     message = message.trim().slice(0, 2000);
     if (!message || active) return;
+    let choice;
+    if (pendingChoice) {
+      const repeated = !selection && !retry && repeatsLocation(message);
+      const selected = selection || (!retry && !repeated && matchReply(message));
+      if (selected) choice = { query: pendingChoice.query, candidate_id: selected.candidate_id };
+      else if (repeated || (!retry && /^(?:yes|yep|yeah|correct|confirm|#?\d+)[.!]?$/i.test(message))) {
+        status.textContent = "Please choose a location above or reply with its number.";
+        pendingChoice.buttons[0].focus();
+        return;
+      }
+      for (const button of pendingChoice.buttons) button.disabled = true;
+      pendingChoice = null;
+    }
     const prior = retry && lastRequest ? lastRequest.history : history.slice(-12);
-    lastRequest = { message, history: prior.map((item) => ({ role: item.role, content: item.content.slice(0, 2000) })) };
-    const payload = { message, history: lastRequest.history, context: config.hotspotId ? { hotspot_id: config.hotspotId } : {} };
+    const context = retry ? lastRequest.context : choice ? { location_choice: choice } : {
+      ...(config.hotspotId ? { hotspot_id: config.hotspotId } : {}),
+      ...(previousSearch ? { previous_search: previousSearch } : {}),
+    };
+    lastRequest = { message, context, history: prior.map((item) => ({ role: item.role, content: item.content.slice(0, 2000) })) };
+    const payload = { message, history: lastRequest.history, context };
     while (payload.history.length && new TextEncoder().encode(JSON.stringify(payload)).length > 20000) payload.history.shift();
+    if (!payload.history.some((item) => item.role === "user")) delete context.previous_search;
     history = [...lastRequest.history, { role: "user", content: message }];
     input.value = "";
     input.style.height = "auto";
@@ -530,9 +620,15 @@
         if (turn.completed && turn.text) history.push({ role: "assistant", content: turn.text.slice(0, 2000) });
         history = history.slice(-12);
         active = null;
+        turn.article.setAttribute("aria-busy", "false");
+        if (turn.completed && turn.options) {
+          pendingChoice = turn.options;
+          for (const button of pendingChoice.buttons) button.disabled = false;
+          status.textContent = "Choose a place to continue, or try a different location.";
+        }
         if (!turn.receivedMap && !turn.completed && groups.children.length) get("map-caption").textContent = "Previous search results · kept for reference";
         setBusy(false);
-        get("retry").hidden = !(turn.failed || turn.stopped) || turn.retryable === false;
+        get("retry").hidden = turn.completed ? !turn.retryable : turn.retryable === false;
         updateJump();
       }
     }
@@ -572,6 +668,8 @@
     active = null;
     history = [];
     lastRequest = null;
+    pendingChoice = null;
+    previousSearch = null;
     messages.replaceChildren();
     get("welcome").hidden = false;
     input.value = "";
